@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceAp UG — Join the waitlist</title>
+<meta name="description" content="VoiceAp UG: see what all of Legon is talking about. A verified campus discussion app for University of Ghana students and staff. Join the waitlist.">
+<meta property="og:title" content="VoiceAp UG — What's Legon saying?">
+<meta property="og:description" content="A verified campus discussion app for UG students and staff. Join the waitlist.">
+<meta name="theme-color" content="#2F4A75">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#2F4A75;--navy-d:#243A5C;--navy-50:#EEF2F8;--gold:#B79A64;--gold-l:#F3ECDD;
+  --bg:#fff;--ink:#0F1419;--muted:#536471;--line:#DCE3EC;--field:#fff;--card:#fff;--err:#C0342C;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0B1220;--ink:#E8ECF2;--muted:#9AA8BC;--line:#22324D;--field:#141F33;--card:#141F33;--navy-50:#182640;--gold-l:#2A2518}
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+a{color:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+
+/* Hero band */
+header{background:var(--navy);color:#fff}
+nav{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;text-decoration:none}
+.brand .ug{color:var(--gold)}
+nav a.cta{background:var(--gold);color:#0F1419;text-decoration:none;font-weight:700;padding:10px 18px;border-radius:999px;font-size:15px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center;padding:40px 0 72px}
+h1{font-size:clamp(36px,6vw,56px);line-height:1.05;margin:0 0 18px;font-weight:800;letter-spacing:-.02em}
+.lede{font-size:18px;max-width:34em;color:#D6DFEC;margin:0 0 28px}
+.points{list-style:none;padding:0;margin:0 0 32px;display:grid;gap:12px}
+.points li{display:flex;gap:12px;align-items:flex-start;color:#E8ECF2}
+.points svg{flex:none;margin-top:3px}
+.hero .cta-big{display:inline-block;background:var(--gold);color:#0F1419;font-weight:800;text-decoration:none;padding:15px 26px;border-radius:999px;font-size:17px}
+
+/* Phone */
+.phone{justify-self:center;width:min(340px,100%);background:#0B1220;border-radius:40px;padding:12px;box-shadow:0 30px 60px rgba(0,0,0,.35)}
+.screen{background:#fff;color:#0F1419;border-radius:30px;overflow:hidden}
+.sbar{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 8px;border-bottom:1px solid #EFF3F4}
+.sbar b{font-size:16px}.sbar b span{color:var(--gold)}
+.tabs{display:flex;font-size:14px;font-weight:700;border-bottom:1px solid #EFF3F4}
+.tabs div{flex:1;text-align:center;padding:10px 0;color:#536471}
+.tabs .on{color:#0F1419;box-shadow:inset 0 -3px 0 var(--navy)}
+.trend-h{padding:12px 16px 4px;font-weight:800;font-size:15px}
+.trend{padding:8px 16px;border-bottom:1px solid #EFF3F4}
+.trend small{display:block;color:#536471;font-size:12px}
+.trend b{font-size:15px}
+.post{display:flex;gap:10px;padding:12px 16px}
+.av{width:36px;height:36px;border-radius:50%;background:var(--gold);flex:none;display:grid;place-items:center;font-weight:800;color:#0F1419;font-size:14px}
+.post p{margin:2px 0 0;font-size:14px;line-height:1.4}
+.post .meta{font-size:13px;color:#536471}
+.post .meta strong{color:#0F1419}
+.badge{display:inline-block;background:var(--gold-l);color:#5C4A26;font-size:11px;font-weight:700;padding:1px 6px;border-radius:6px;margin-left:4px}
+.sample{color:#9AA8BC;font-size:12px;text-align:center;margin:10px 0 0}
+
+/* Form band */
+main{padding:64px 0 48px}
+.grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:48px;align-items:start}
+h2{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 14px;font-weight:800;letter-spacing:-.01em}
+.why p{color:var(--muted);margin:0 0 16px;max-width:32em}
+.steps{display:grid;gap:14px;margin-top:24px}
+.step{display:flex;gap:14px;align-items:flex-start}
+.step span{flex:none;width:32px;height:32px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:14px}
+.step b{display:block}
+.step small{color:var(--muted);font-size:14px}
+form,.done{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:28px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.f{margin-bottom:18px}
+label{display:block;font-weight:700;font-size:15px;margin-bottom:6px}
+label .opt{font-weight:400;color:var(--muted)}
+input[type=text],input[type=email],select,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;min-height:48px}
+textarea{min-height:88px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-color:var(--navy)}
+.hint{font-size:14px;color:var(--muted);margin-top:6px}
+.hint.warn{color:#8A6A2A}
+@media (prefers-color-scheme:dark){.hint.warn{color:#D4BF94}}
+.err{font-size:14px;color:var(--err);margin-top:6px;display:none}
+.f.bad .err{display:block}
+.f.bad input,.f.bad select{border-color:var(--err)}
+.check{display:flex;gap:12px;align-items:flex-start;font-weight:400;font-size:15px;cursor:pointer;margin:0}
+.check input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--navy)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+button,.btn{font:inherit;font-weight:800;font-size:17px;border:0;border-radius:999px;padding:14px 24px;min-height:52px;cursor:pointer;background:var(--navy);color:#fff;width:100%}
+button:hover{background:var(--navy-d)}
+button[disabled]{opacity:.6;cursor:wait}
+.formerr{display:none;background:#FDECEA;color:#7A1D17;border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:15px}
+.done{display:none;text-align:center}
+.done h2{margin-top:8px}
+.done p{color:var(--muted)}
+.share{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:20px}
+.share a,.share button{width:auto;flex:1 1 200px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.share a{background:#1E8E5A;color:#fff;font-weight:800;border-radius:999px;padding:14px 24px;min-height:52px}
+.share button{background:var(--navy-50);color:var(--ink)}
+.demo{display:none;background:var(--gold-l);border-radius:12px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:14px}
+footer p{margin:0 0 8px;max-width:60em}
+
+@media (max-width:860px){
+  .hero,.grid{grid-template-columns:minmax(0,1fr)}
+  .hero{padding:16px 0 56px;gap:40px}
+  nav a.cta{display:none}
+}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,1fr);gap:0}form,.done{padding:20px}}
+@media (prefers-reduced-motion:no-preference){button,.cta-big,nav a.cta{transition:background .15s,transform .15s}.cta-big:hover{transform:translateY(-1px)}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <nav>
+      <a class="brand" href="#" aria-label="VoiceAp UG home">
+        <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><path d="M6 4h22a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H15l-7 6v-6H6a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z" fill="#fff"/><path d="M11 18l6-6 6 6" fill="none" stroke="#B79A64" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>VoiceAp <span class="ug">UG</span></span>
+      </a>
+      <a class="cta" href="#join">Join the waitlist</a>
+    </nav>
+
+    <div class="hero">
+      <div>
+        <h1>What's Legon saying?</h1>
+        <p class="lede">VoiceAp UG is a campus discussion app where everyone is a verified University of Ghana student or staff member. See what the whole campus is talking about right now, not just your class WhatsApp group.</p>
+        <ul class="points">
+          <li><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#B79A64"/><path d="M6 10.5l2.5 2.5L14 7.5" fill="none" stroke="#0F1419" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Trending in UG.</b> Water cuts, SRC elections, timetable clashes: see what's rising across campus.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#B79A64"/><path d="M6 10.5l2.5 2.5L14 7.5" fill="none" stroke="#0F1419" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Verified UG only.</b> Join with your UG email. No bots, no outsiders.</span></li>
+          <li><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" fill="#B79A64"/><path d="M6 10.5l2.5 2.5L14 7.5" fill="none" stroke="#0F1419" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b>Your voice, your handle.</b> Post with a nickname. Your email is never shown.</span></li>
+        </ul>
+        <a class="cta-big" href="#join">Get early access</a>
+      </div>
+
+      <div class="phone" aria-label="Preview of the VoiceAp UG app">
+        <div class="screen">
+          <div class="sbar"><b>VoiceAp <span>UG</span></b>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="#536471" stroke-width="2"/><path d="M16 16l5 5" stroke="#536471" stroke-width="2" stroke-linecap="round"/></svg>
+          </div>
+          <div class="tabs"><div class="on">Trending in UG</div><div>Following</div></div>
+          <div class="trend-h">What's happening</div>
+          <div class="trend"><small>1 · Trending in UG</small><b>#SRCElections</b><small>1,243 voices</small></div>
+          <div class="trend"><small>2 · Halls</small><b>Volta Hall water</b><small>318 voices</small></div>
+          <div class="trend"><small>3 · Computer Science</small><b>#UGCS301</b><small>96 voices</small></div>
+          <div class="post">
+            <div class="av">AK</div>
+            <div>
+              <div class="meta"><strong>Ama K.</strong><span class="badge">Student</span> · 2m</div>
+              <p>Water has been off in Volta Hall since 6am. Anyone know what's going on? #VoltaHall</p>
+            </div>
+          </div>
+        </div>
+        <p class="sample">Sample content</p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main id="join">
+  <div class="wrap grid">
+    <div class="why">
+      <h2>Be one of the first voices</h2>
+      <p>We're launching hall by hall. Join the waitlist and we'll let you know when VoiceAp UG opens for your hall.</p>
+      <div class="steps">
+        <div class="step"><span>1</span><div><b>Join the waitlist</b><small>Takes 30 seconds.</small></div></div>
+        <div class="step"><span>2</span><div><b>Get your invite</b><small>We email you when your hall goes live.</small></div></div>
+        <div class="step"><span>3</span><div><b>Verify and voice up</b><small>Confirm your UG email with a code, pick a handle, and start posting.</small></div></div>
+      </div>
+    </div>
+
+    <div>
+      <form id="wl" novalidate>
+        <div class="demo" id="demo">Demo mode: sign-ups are only saved in this browser. Add your Google Sheet link to the page to collect them for real (see waitlist/README.md).</div>
+        <div class="formerr" id="formerr" role="alert"></div>
+
+        <div class="row">
+          <div class="f">
+            <label for="name">First name <span class="opt">(optional)</span></label>
+            <input type="text" id="name" name="name" autocomplete="given-name" maxlength="60">
+          </div>
+          <div class="f" id="f-aff">
+            <label for="affiliation">I am a…</label>
+            <select id="affiliation" name="affiliation" required>
+              <option value="">Choose one</option>
+              <option>Student</option>
+              <option>Staff / Lecturer</option>
+              <option>Alumni</option>
+              <option>Other</option>
+            </select>
+            <div class="err">Please choose one.</div>
+          </div>
+        </div>
+
+        <div class="f" id="f-email">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" autocomplete="email" inputmode="email" placeholder="you@st.ug.edu.gh" required maxlength="120">
+          <div class="hint" id="emailhint">Your UG email is best: you'll need it to verify at launch.</div>
+          <div class="err">Please enter a valid email address.</div>
+        </div>
+
+        <div class="row">
+          <div class="f">
+            <label for="level">Level <span class="opt">(optional)</span></label>
+            <select id="level" name="level">
+              <option value="">Choose</option>
+              <option>100</option><option>200</option><option>300</option><option>400</option>
+              <option>Postgraduate</option><option>Not applicable</option>
+            </select>
+          </div>
+          <div class="f">
+            <label for="hall">Hall or hostel <span class="opt">(optional)</span></label>
+            <input type="text" id="hall" name="hall" list="halls" maxlength="60" placeholder="Start typing">
+            <datalist id="halls">
+              <option value="Legon Hall"><option value="Akuafo Hall"><option value="Commonwealth Hall">
+              <option value="Volta Hall"><option value="Mensah Sarbah Hall"><option value="Jean Nelson Aka Hall">
+              <option value="Alexander Kwapong Hall"><option value="Elizabeth Frances Sey Hall"><option value="Hilla Limann Hall">
+              <option value="International Students Hostel"><option value="Pent Hostel"><option value="Bani Hostel">
+              <option value="Evandy Hostel"><option value="Private hostel"><option value="Off campus">
+            </datalist>
+          </div>
+        </div>
+
+        <div class="f">
+          <label for="useFor">What would you use VoiceAp UG for? <span class="opt">(optional)</span></label>
+          <textarea id="useFor" name="useFor" maxlength="300" placeholder="e.g. knowing about water and light outages in my hall"></textarea>
+        </div>
+
+        <div class="f">
+          <label class="check"><input type="checkbox" id="ambassador" name="ambassador"> I'd like to help launch VoiceAp in my hall as an ambassador.</label>
+        </div>
+
+        <div class="f" id="f-consent">
+          <label class="check"><input type="checkbox" id="consent" name="consent" required> I agree that VoiceAp may store these details to contact me about the launch. I can ask for them to be deleted at any time.</label>
+          <div class="err">Please tick this box so we can contact you.</div>
+        </div>
+
+        <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input type="text" id="website" name="website" tabindex="-1" autocomplete="off"></div>
+
+        <button type="submit" id="submit">Join the waitlist</button>
+      </form>
+
+      <div class="done" id="done" role="status" tabindex="-1">
+        <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#B79A64"/><path d="M17 29l7 7 15-15" fill="none" stroke="#0F1419" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h2 id="donetitle">You're on the list</h2>
+        <p>We'll email you when VoiceAp UG opens for your hall. The more people from your hall who join, the sooner it opens.</p>
+        <div class="share">
+          <a id="wa" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
+          <button type="button" id="copy">Copy link</button>
+        </div>
+        <p id="copied" class="hint" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><b>VoiceAp UG</b> is an independent student project. It is not an official University of Ghana service and is not endorsed by the University.</p>
+    <p>We collect only what you enter above, use it only to contact you about VoiceAp, and never sell it. To have your details removed, email us at the address on our launch page.</p>
+  </div>
+</footer>
+
+<script>
+{
+  // ── Setup: paste your Google Apps Script web-app URL here (see waitlist/README.md). ──
+  const SUBMIT_URL = "";
+
+  const UG_DOMAINS = ["st.ug.edu.gh", "ug.edu.gh"];
+  const $ = id => document.getElementById(id);
+  const form = $("wl"), btn = $("submit"), formErr = $("formerr");
+  const params = new URLSearchParams(location.search);
+  const source = (params.get("src") || "").slice(0, 40); // e.g. ?src=interview-07 or ?src=volta-poster
+
+  if (!SUBMIT_URL) $("demo").style.display = "block";
+
+  const emailOk = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  const domainOf = v => (v.split("@")[1] || "").toLowerCase();
+
+  $("email").addEventListener("input", () => {
+    const v = $("email").value.trim(), hint = $("emailhint");
+    if (v.includes("@") && domainOf(v).includes(".") && !UG_DOMAINS.includes(domainOf(v))) {
+      hint.textContent = "That works for now. Joining at launch will need your UG email (@st.ug.edu.gh or @ug.edu.gh).";
+      hint.className = "hint warn";
+    } else {
+      hint.textContent = "Your UG email is best: you'll need it to verify at launch.";
+      hint.className = "hint";
+    }
+    $("f-email").classList.remove("bad");
+  });
+  $("affiliation").addEventListener("change", () => $("f-aff").classList.remove("bad"));
+  $("consent").addEventListener("change", () => $("f-consent").classList.remove("bad"));
+
+  function validate() {
+    let first = null;
+    const mark = (id, bad, el) => { $(id).classList.toggle("bad", bad); if (bad && !first) first = el; };
+    mark("f-aff", !$("affiliation").value, $("affiliation"));
+    mark("f-email", !emailOk($("email").value.trim()), $("email"));
+    mark("f-consent", !$("consent").checked, $("consent"));
+    if (first) first.focus();
+    return !first;
+  }
+
+  function payload() {
+    const email = $("email").value.trim().toLowerCase();
+    return {
+      email,
+      name: $("name").value.trim(),
+      affiliation: $("affiliation").value,
+      level: $("level").value,
+      hall: $("hall").value.trim(),
+      useFor: $("useFor").value.trim(),
+      ambassador: $("ambassador").checked ? "yes" : "no",
+      ugEmail: UG_DOMAINS.includes(domainOf(email)) ? "yes" : "no",
+      source,
+      website: $("website").value // honeypot: bots fill this in
+    };
+  }
+
+  function saveDemo(data) {
+    try {
+      const list = JSON.parse(localStorage.getItem("voiceap_waitlist_demo") || "[]");
+      list.push({ ...data, at: new Date().toString() });
+      localStorage.setItem("voiceap_waitlist_demo", JSON.stringify(list));
+    } catch (e) { /* storage unavailable: demo only */ }
+  }
+
+  function showDone() {
+    const url = location.origin + location.pathname;
+    const text = "I just joined the VoiceAp UG waitlist: see what all of Legon is talking about. Join here: " + url;
+    $("wa").href = "https://wa.me/?text=" + encodeURIComponent(text);
+    $("copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(url); $("copied").textContent = "Link copied."; }
+      catch (e) { $("copied").textContent = url; }
+    };
+    form.style.display = "none";
+    $("done").style.display = "block";
+    $("done").focus();
+  }
+
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    formErr.style.display = "none";
+    if (!validate()) return;
+    const data = payload();
+    if (data.website) { showDone(); return; } // silently drop bots
+    btn.disabled = true; btn.textContent = "Joining…";
+    try {
+      if (SUBMIT_URL) {
+        // Google Apps Script does not send CORS headers, so the response can't be read.
+        // A form-encoded "no-cors" POST still reaches the script; a network failure throws.
+        await fetch(SUBMIT_URL, { method: "POST", mode: "no-cors", body: new URLSearchParams(data) });
+      } else {
+        saveDemo(data);
+      }
+      form.reset();
+      showDone();
+    } catch (err) {
+      formErr.textContent = "We couldn't reach the server. Check your data connection and try again.";
+      formErr.style.display = "block";
+    } finally {
+      btn.disabled = false; btn.textContent = "Join the waitlist";
+    }
+  });
+}
+</script>
+</body>
+</html>

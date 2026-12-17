@@ -1,0 +1,31 @@
+{
+  "name": "@voiceap/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=.env src/index.ts",
+    "start": "tsx --env-file=.env src/index.ts",
+    "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
+    "db:seed": "tsx --env-file=.env src/db/seed.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
+    "@voiceap/shared": "workspace:*",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
+    "nodemailer": "^10.6.7",
+    "postgres": "^4.3.0",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  }
+}

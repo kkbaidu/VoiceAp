@@ -1,0 +1,188 @@
+# 05 — API Specification (v1)
+
+REST + JSON over HTTPS. Base URL: `https://api.voiceap.app/v1` (placeholder domain).
+A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the backend exists; this document is the design contract.
+
+## 1. Conventions
+
+| Topic | Convention |
+|-------|-----------|
+| Auth | `Authorization: Bearer <access_token>` (short-lived JWT, 15 min) + rotating refresh token (httpOnly cookie on web, secure storage on mobile) |
+| Community scope | Community content lives under `/communities/{slug}/…` (e.g. `/communities/ug/posts`). The server checks the caller has an **active membership**. |
+| Pagination | Cursor-based: `?cursor=<opaque>&limit=20` → response `{ data: [...], next_cursor: "..." \| null }` |
+| IDs | UUIDv7 strings |
+| Times | ISO 8601 UTC |
+| Errors | `{ "error": { "code": "membership_required", "message": "…", "details": {…} } }` with proper HTTP status |
+| Idempotency | `Idempotency-Key` header on `POST /posts` and uploads, so retries on bad networks don't double-post |
+| Rate limits | `429` with `Retry-After`; headers `RateLimit-Limit`, `RateLimit-Remaining` |
+| Versioning | URL prefix `/v1`; additive changes only within a version |
+
+## 2. Endpoints
+
+### 2.1 Auth
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/auth/signup` | `{ email \| phone, password, handle, display_name }` |
+| POST | `/auth/login` | Email/phone + password → tokens |
+| POST | `/auth/oauth/google` | Exchange Google ID token |
+| POST | `/auth/refresh` | Rotate refresh token |
+| POST | `/auth/logout` | Revoke current session |
+| POST | `/auth/password/forgot` · `/auth/password/reset` | Reset flow |
+| GET | `/auth/sessions` · DELETE `/auth/sessions/{id}` | See / revoke devices |
+
+### 2.2 Communities & verification
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/communities?query=` | Discover communities (name, logo, member count, verification methods) |
+| GET | `/communities/{slug}` | Community details, theme, rules |
+| GET | `/me/memberships` | My communities, roles, affiliations, expiry |
+| POST | `/communities/{slug}/verifications` | Start verification. Body: `{ method: "email_domain", email }` or `{ method: "invite_code", code }` or `{ method: "admin_approval", note }` |
+| POST | `/verifications/{id}/confirm` | `{ code }` for OTP |
+| POST | `/verifications/{id}/resend` | Resend OTP (rate-limited) |
+| POST | `/communities/{slug}/rules/accept` | Accept rules (required before posting) |
+| DELETE | `/communities/{slug}/membership` | Leave community |
+
+### 2.3 Profiles & graph
+| Method | Path | Description |
+|--------|------|-------------|
+| GET / PATCH | `/me/profile` | Read / update own profile |
+| GET | `/users/{handle}` | Public profile (shows affiliation badges for shared communities only) |
+| GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`) |
+| POST / DELETE | `/users/{id}/follow` | Follow / unfollow |
+| GET | `/users/{id}/followers` · `/users/{id}/following` | Lists |
+| POST / DELETE | `/users/{id}/block` · `/users/{id}/mute` | Block / mute |
+| GET / POST / DELETE | `/me/muted-words` | Muted words |
+
+### 2.4 Posts
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }` |
+| GET | `/posts/{id}` | Single post (membership checked against the post's community) |
+| GET | `/posts/{id}/thread` | Ancestors + replies (paginated) |
+| DELETE | `/posts/{id}` | Delete own post |
+| POST / DELETE | `/posts/{id}/like` | Like / unlike |
+| POST / DELETE | `/posts/{id}/revoice` | Revoice / undo |
+| POST / DELETE | `/posts/{id}/bookmark` | Bookmark / remove |
+| GET | `/posts/{id}/likes` · `/posts/{id}/revoices` · `/posts/{id}/quotes` | Engagement lists |
+| POST | `/posts/{id}/poll/vote` | `{ option_id }` |
+| GET | `/me/bookmarks` | My bookmarks |
+
+### 2.5 Timelines
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/communities/{slug}/timeline/for-you` | Ranked feed |
+| GET | `/communities/{slug}/timeline/following` | Chronological, people I follow |
+| GET | `/communities/{slug}/spaces/{space}/timeline` | Space feed (Phase 1.5) |
+| GET | `/communities/{slug}/timeline/new-count?since=` | "N new voices" pill |
+
+### 2.6 Trends & search
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/communities/{slug}/trends?space=` | Current trends: `[{ term, kind, post_count, rank, context }]` |
+| GET | `/communities/{slug}/trends/{term}/posts` | Posts for a trend (Top / Latest) |
+| GET | `/communities/{slug}/search?q=&type=posts\|users\|hashtags` | Search within community |
+
+### 2.7 Media
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/media/uploads` | `{ kind, content_type, size }` → `{ media_id, upload_url, fields }` (presigned) |
+| POST | `/media/{id}/complete` | Tell the server the upload finished → processing starts |
+| PATCH | `/media/{id}` | Set alt text |
+
+### 2.8 Notifications
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/notifications?filter=all\|mentions` | List (grouped) |
+| POST | `/notifications/read` | Mark read up to an ID |
+| GET | `/notifications/unread-count` | Badge |
+| POST / DELETE | `/me/devices` | Register / remove push token |
+| GET / PATCH | `/me/notification-prefs` | Preferences |
+
+### 2.9 Safety & moderation
+| Method | Path | Description | Who |
+|--------|------|-------------|-----|
+| POST | `/reports` | `{ target_type, target_id, reason, details }` | Any member |
+| GET | `/communities/{slug}/mod/cases?status=` | Moderation queue | Moderators |
+| GET | `/mod/cases/{id}` | Case detail with reports, content, author history | Moderators |
+| POST | `/mod/cases/{id}/actions` | `{ action, rule_ref, note, user_message, duration? }` | Moderators |
+| GET / POST | `/communities/{slug}/mod/members/{user}` | Member lookup, sanctions | Moderators |
+| POST | `/appeals` | Appeal an action | Affected user |
+| GET / PATCH | `/communities/{slug}/settings` | Verifiers, rules, theme | Community admins |
+
+### 2.10 Account & privacy
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/me/export` | Request a data export (zip emailed/downloadable) |
+| DELETE | `/me` | Delete account (30-day grace period) |
+
+## 3. Example payloads
+
+**Create a voice**
+```http
+POST /v1/communities/ug/posts
+Idempotency-Key: 6f1c…
+Content-Type: application/json
+
+{
+  "body": "Water has been off in Volta Hall since 6am. Anyone know what's going on? #VoltaHall",
+  "media_ids": ["01939f2a-…"]
+}
+```
+```json
+{
+  "data": {
+    "id": "01939f2b-7c1e-7a3b-9c11-2b9d6c1e0f44",
+    "community": { "slug": "ug", "short_name": "UG" },
+    "author": {
+      "id": "0193…",
+      "handle": "ama_k",
+      "display_name": "Ama K.",
+      "avatar_url": "https://cdn.voiceap.app/a/…webp",
+      "badges": [{ "type": "affiliation", "value": "student" }]
+    },
+    "kind": "original",
+    "body": "Water has been off in Volta Hall since 6am. Anyone know what's going on? #VoltaHall",
+    "entities": { "hashtags": [{ "tag": "VoltaHall", "start": 78, "end": 88 }], "mentions": [], "urls": [] },
+    "media": [{ "id": "01939f2a-…", "kind": "image", "url": "…", "width": 1200, "height": 900, "blurhash": "LEHV6n…", "alt_text": null }],
+    "counts": { "likes": 0, "replies": 0, "revoices": 0, "quotes": 0 },
+    "viewer": { "liked": false, "revoiced": false, "bookmarked": false },
+    "created_at": "2026-12-17T08:14:03Z"
+  }
+}
+```
+
+**Trends**
+```json
+{
+  "data": [
+    { "rank": 1, "term": "#SRCElections", "kind": "hashtag", "post_count": 1243, "context": "Trending in UG" },
+    { "rank": 2, "term": "Volta Hall water", "kind": "phrase", "post_count": 318, "context": "Trending in UG · Halls" },
+    { "rank": 3, "term": "#UGCS301", "kind": "hashtag", "post_count": 96, "context": "Trending in UG · Computer Science" }
+  ],
+  "generated_at": "2026-12-17T08:15:00Z"
+}
+```
+
+## 4. Error codes (selection)
+
+| HTTP | `code` | Meaning |
+|------|--------|---------|
+| 401 | `unauthenticated` | Missing/expired token |
+| 403 | `membership_required` | Not an active member of this community |
+| 403 | `rules_not_accepted` | Must accept community rules first |
+| 403 | `membership_expired` | Re-verification needed |
+| 403 | `suspended` | User suspended in this community |
+| 404 | `not_found` | Or hidden from this viewer (don't reveal existence) |
+| 409 | `email_already_verified` | This institutional email already verifies another account |
+| 422 | `invalid_domain` | Email domain not accepted by this community |
+| 422 | `code_invalid` / `code_expired` | OTP problems |
+| 429 | `rate_limited` | Slow down |
+
+## 5. Realtime (optional in MVP)
+
+`wss://api.voiceap.app/v1/stream` after auth. Server → client events:
+```json
+{ "type": "notification.created", "data": { … } }
+{ "type": "timeline.new_posts", "data": { "community": "ug", "count": 7 } }
+{ "type": "trends.updated", "data": { "community": "ug" } }
+```

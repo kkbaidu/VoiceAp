@@ -1,0 +1,87 @@
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import type { Config } from "./config.js";
+import type { Sql } from "./db/client.js";
+import type { Mailer } from "./lib/mailer.js";
+import { ApiError } from "./lib/errors.js";
+import { verifyAccessToken } from "./lib/tokens.js";
+import { authRoutes } from "./modules/auth.js";
+import { communityRoutes } from "./modules/communities.js";
+import { postRoutes } from "./modules/posts.js";
+import { userRoutes } from "./modules/users.js";
+
+export interface Deps {
+  config: Config;
+  sql: Sql;
+  mailer: Mailer;
+  /** Overridable clock for tests. */
+  now?: () => Date;
+}
+
+export interface Ctx extends Required<Deps> {
+  /** The signed-in user's id, or a 401. */
+  requireUser(req: FastifyRequest): Promise<string>;
+  /** The signed-in user's id, or null when no token was sent. */
+  optionalUser(req: FastifyRequest): Promise<string | null>;
+}
+
+export function buildApp(deps: Deps): FastifyInstance {
+  const app = Fastify({
+    logger: process.env.NODE_ENV === "test" ? false : { redact: ["req.headers.authorization", "req.body.password", "req.body.code"] },
+    bodyLimit: 64 * 1024,
+    trustProxy: true,
+  });
+
+  const ctx: Ctx = {
+    now: () => new Date(),
+    ...deps,
+    async optionalUser(req) {
+      const header = req.headers.authorization;
+      if (!header) return null;
+      const [scheme, token] = header.split(" ");
+      if (scheme !== "Bearer" || !token) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+      try {
+        const { userId, sessionId } = await verifyAccessToken(deps.config.JWT_SECRET, token);
+        const [row] = await deps.sql<{ ok: boolean }[]>`
+          SELECT true AS ok FROM sessions s JOIN users u ON u.id = s.user_id
+          WHERE s.id = ${sessionId} AND s.user_id = ${userId} AND s.revoked_at IS NULL AND u.status = 'active'`;
+        if (!row) throw new Error("session gone");
+        return userId;
+      } catch {
+        throw new ApiError(401, "unauthenticated", "Your session has expired. Sign in again.");
+      }
+    },
+    async requireUser(req) {
+      const id = await ctx.optionalUser(req);
+      if (!id) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+      return id;
+    },
+  };
+
+  app.setErrorHandler((err, req, reply) => {
+    if (err instanceof ApiError) {
+      return reply.status(err.status).send({ error: { code: err.code, message: err.message, details: err.details } });
+    }
+    const status = (err as { statusCode?: number }).statusCode;
+    if (status && status < 500) {
+      // Fastify's own client errors (bad JSON, body too large…)
+      return reply.status(status).send({ error: { code: "validation_failed", message: (err as Error).message } });
+    }
+    req.log.error(err);
+    return reply.status(500).send({ error: { code: "internal_error", message: "Something went wrong on our side." } });
+  });
+
+  app.setNotFoundHandler((_req, reply) =>
+    reply.status(404).send({ error: { code: "not_found", message: "No such endpoint." } }),
+  );
+
+  app.get("/health", async () => ({ ok: true }));
+
+  app.register(async (v1) => {
+    authRoutes(v1, ctx);
+    communityRoutes(v1, ctx);
+    postRoutes(v1, ctx);
+    userRoutes(v1, ctx);
+  }, { prefix: "/v1" });
+
+  return app;
+}

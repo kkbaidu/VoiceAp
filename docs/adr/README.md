@@ -1,0 +1,20 @@
+# Architecture Decision Records
+
+An ADR captures **one** important decision: the context, the choice, and its consequences. ADRs are never edited after acceptance; if a decision changes, write a new ADR that *supersedes* the old one. Copy [template.md](template.md) to add one.
+
+| # | Title | Status |
+|---|-------|--------|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-modular-monolith.md) | Start with a modular monolith, not microservices | Accepted |
+| [0003](0003-multi-tenant-community-model.md) | Multi-community (multi-tenant) model from day one, shared schema with `community_id` | Accepted |
+| [0004](0004-pluggable-membership-verification.md) | Pluggable membership verifiers, email-domain OTP first | Accepted |
+| [0005](0005-postgresql-primary-datastore.md) | PostgreSQL as the primary datastore | Accepted |
+| [0006](0006-timeline-fanout-strategy.md) | Fan-out-on-write timelines in Redis, with pull fallback | Accepted |
+| [0007](0007-per-community-trending.md) | Per-community trending using unique-author sliding windows | Accepted |
+| [0008](0008-typescript-everywhere.md) | TypeScript everywhere: React Native (Expo), Next.js, Node.js | Accepted |
+| [0009](0009-rest-api.md) | REST + JSON API with cursor pagination (not GraphQL) | Accepted |
+| [0010](0010-pseudonymous-accountable-identity.md) | Pseudonymous but accountable identity; no anonymous posting in MVP | Accepted |
+| [0011](0011-media-storage-and-cdn.md) | Direct-to-object-storage uploads with CDN delivery | Accepted |
+| [0012](0012-hosting-and-region.md) | Managed PaaS hosting; region chosen by latency measured from Accra | Proposed |
+| [0013](0013-posts-belong-to-one-community.md) | Every post belongs to exactly one community; global follow graph | Accepted |
+| [0014](0014-postgres-js-and-sql-migrations.md) | Plain SQL with postgres.js and hand-written migrations (no ORM) | Accepted |

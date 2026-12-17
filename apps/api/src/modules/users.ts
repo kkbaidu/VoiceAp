@@ -1,0 +1,68 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import type { Ctx } from "../app.js";
+import { ApiError, notFound } from "../lib/errors.js";
+import { parse } from "../lib/validate.js";
+
+const idParams = z.object({ id: z.uuid("Not a valid id") });
+
+export function userRoutes(app: FastifyInstance, ctx: Ctx) {
+  const { sql } = ctx;
+
+  app.get("/me", async (req) => {
+    const userId = await ctx.requireUser(req);
+    const [me] = await sql`
+      SELECT u.id, u.login_email AS email, p.handle, p.display_name AS "displayName", p.bio,
+             p.avatar_url AS "avatarUrl", p.follower_count AS "followerCount", p.following_count AS "followingCount"
+      FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;
+    return { data: me };
+  });
+
+  // Public profile. Never exposes emails; affiliation badges only for communities the viewer shares.
+  app.get<{ Params: { handle: string } }>("/users/:handle", async (req) => {
+    const viewer = await ctx.requireUser(req);
+    const [user] = await sql`
+      SELECT p.user_id AS id, p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl",
+             p.follower_count AS "followerCount", p.following_count AS "followingCount",
+             EXISTS (SELECT 1 FROM follows WHERE follower_id = ${viewer} AND followee_id = p.user_id) AS "followedByViewer",
+             COALESCE((
+               SELECT json_agg(json_build_object('community', c.slug, 'affiliation', m.affiliation) ORDER BY c.slug)
+               FROM memberships m JOIN communities c ON c.id = m.community_id
+               WHERE m.user_id = p.user_id AND m.status = 'active'
+                 AND m.community_id IN (SELECT community_id FROM memberships WHERE user_id = ${viewer} AND status = 'active')
+             ), '[]') AS badges
+      FROM profiles p JOIN users u ON u.id = p.user_id
+      WHERE p.handle = ${req.params.handle} AND u.status = 'active'`;
+    if (!user) throw notFound("That person");
+    return { data: user };
+  });
+
+  app.post<{ Params: { id: string } }>("/users/:id/follow", async (req) => {
+    const viewer = await ctx.requireUser(req);
+    const { id } = parse(idParams, req.params);
+    if (id === viewer) throw new ApiError(422, "validation_failed", "You can't follow yourself.");
+    await sql.begin(async (tx) => {
+      const [target] = await tx`SELECT 1 FROM users WHERE id = ${id} AND status = 'active'`;
+      if (!target) throw notFound("That person");
+      const inserted = await tx`INSERT INTO follows (follower_id, followee_id) VALUES (${viewer}, ${id}) ON CONFLICT DO NOTHING RETURNING 1`;
+      if (inserted.length) {
+        await tx`UPDATE profiles SET follower_count = follower_count + 1 WHERE user_id = ${id}`;
+        await tx`UPDATE profiles SET following_count = following_count + 1 WHERE user_id = ${viewer}`;
+      }
+    });
+    return { data: { following: true } };
+  });
+
+  app.delete<{ Params: { id: string } }>("/users/:id/follow", async (req) => {
+    const viewer = await ctx.requireUser(req);
+    const { id } = parse(idParams, req.params);
+    await sql.begin(async (tx) => {
+      const deleted = await tx`DELETE FROM follows WHERE follower_id = ${viewer} AND followee_id = ${id} RETURNING 1`;
+      if (deleted.length) {
+        await tx`UPDATE profiles SET follower_count = follower_count - 1 WHERE user_id = ${id}`;
+        await tx`UPDATE profiles SET following_count = following_count - 1 WHERE user_id = ${viewer}`;
+      }
+    });
+    return { data: { following: false } };
+  });
+}

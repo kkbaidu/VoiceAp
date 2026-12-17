@@ -1,0 +1,21 @@
+import { z } from "zod";
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  PORT: z.coerce.number().int().default(3100),
+  JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
+  OTP_SECRET: z.string().min(32, "OTP_SECRET must be at least 32 characters"),
+  SMTP_URL: z.string().default("smtp://localhost:1125"),
+  MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
+});
+
+export type Config = z.infer<typeof schema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const parsed = schema.safeParse(env);
+  if (!parsed.success) {
+    const problems = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid configuration. Check apps/api/.env:\n${problems}`);
+  }
+  return parsed.data;
+}

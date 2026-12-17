@@ -1,0 +1,69 @@
+# 10 — Security & Privacy
+
+## 1. What we protect
+| Asset | Why it matters |
+|-------|----------------|
+| Institutional email ↔ account link | Reveals real identity behind a handle; the most sensitive data we hold |
+| Passwords, sessions, tokens | Account takeover |
+| Posts, DMs (later), drafts | Private community content must not leak outside the community |
+| Moderation records & reports | Reporter identity must stay confidential |
+| Verification evidence (ID photos) | Highly sensitive; delete quickly |
+
+## 2. Threat model (STRIDE summary)
+
+| Threat | Example | Controls |
+|--------|---------|----------|
+| **S**poofing | Fake UG membership; stolen account | Email OTP verification, Argon2id passwords, optional 2FA (TOTP), login alerts, session list |
+| **T**ampering | Changing another user's post via API bug | Authorisation checks in every handler; ownership checks; integration tests for access rules |
+| **R**epudiation | Moderator denies removing a post | Append-only audit log |
+| **I**nformation disclosure | Non-members reading UG posts; leaking which email a handle uses | Community-scoped queries + Postgres Row-Level Security; never expose emails in API; return 404 rather than 403 for hidden content |
+| **D**enial of service | Spam bots, OTP email bombing | Cloudflare WAF/rate limiting, per-user/IP limits, Turnstile on sensitive forms |
+| **E**levation of privilege | Member gains moderator powers | Role checks server-side only; admin actions need re-authentication; least privilege for staff |
+
+## 3. Controls checklist (MVP)
+
+**Application**
+- [ ] OWASP ASVS Level 1 baseline; OWASP Top 10 reviewed
+- [ ] Input validation with schemas (e.g. Zod) on every endpoint
+- [ ] Parameterised queries only (ORM), no string-built SQL
+- [ ] Output encoding; strict Content-Security-Policy on web
+- [ ] CSRF protection for cookie-based web sessions
+- [ ] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
+- [ ] Short-lived access tokens (15 min), rotating refresh tokens with reuse detection
+
+**Infrastructure**
+- [ ] TLS everywhere; HSTS
+- [ ] Secrets in the hosting provider's secret store, never in git
+- [ ] Database not publicly reachable; encrypted at rest; daily backups + point-in-time recovery; **restore tested**
+- [ ] Separate staging and production credentials
+- [ ] Dependency scanning (Dependabot/Renovate) and `npm audit` in CI
+- [ ] 2FA on all admin accounts (GitHub, cloud, email provider, app stores, domain registrar)
+
+**Process**
+- [ ] Incident response plan (who does what, how users and the Data Protection Commission are notified)
+- [ ] Security contact (`security@` address) and a simple responsible-disclosure page
+- [ ] Penetration test or peer security review before public launch
+
+## 4. Privacy (Ghana Data Protection Act, 2012 — Act 843)
+
+Act 843 sets out data-protection principles (accountability, lawful processing, specified purpose, minimality, quality, openness, security safeguards, data-subject participation) and requires data controllers to **register with the Data Protection Commission (DPC)**.
+
+| Requirement | How VoiceAp meets it |
+|-------------|---------------------|
+| Registration | Register VoiceAp (the company) with the DPC before launch; renew as required |
+| Lawful basis & purpose | Consent at sign-up + contract (providing the service); purposes listed in the Privacy Policy |
+| Minimality | Only collect what's needed: no IP-based location profiling, no contacts upload in MVP, optional profile fields |
+| Openness | Clear, short Privacy Policy; just-in-time explanations ("We use your UG email only to confirm you're at UG; other users can't see it") |
+| Security | Controls above |
+| Data-subject rights | In-app data export, correction, deletion; contact for requests |
+| Cross-border transfer | If servers are outside Ghana, document the safeguards (provider DPAs, encryption) and disclose in the policy |
+| Retention | See retention table in [04-data-model](04-data-model.md#7-data-retention) |
+| Children | Age gate; see [08-trust-safety](08-trust-safety.md) |
+
+**Privacy promises worth making publicly (they're also good marketing):**
+- We never show your institutional email to other users.
+- We never sell your personal data.
+- We don't track your location.
+- You can download or delete your data at any time.
+
+> Have the Privacy Policy and Terms reviewed by a Ghanaian lawyer. Templates from other apps don't cover Act 843 properly.
