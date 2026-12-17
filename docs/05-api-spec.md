@@ -47,7 +47,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 |--------|------|-------------|
 | GET / PATCH | `/me/profile` | Read / update own profile |
 | GET | `/users/{handle}` | Public profile (shows affiliation badges for shared communities only) |
-| GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`) |
+| GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`). **Built:** all of the person's visible voices, no `tab` yet; viewer must be a member |
 | POST / DELETE | `/users/{id}/follow` | Follow / unfollow |
 | GET | `/users/{id}/followers` · `/users/{id}/following` | Lists |
 | POST / DELETE | `/users/{id}/block` · `/users/{id}/mute` | Block / mute |
@@ -78,8 +78,9 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.6 Trends & search
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/communities/{slug}/trends?space=` | Current trends: `[{ term, kind, post_count, rank, context }]` |
-| GET | `/communities/{slug}/trends/{term}/posts` | Posts for a trend (Top / Latest) |
+| GET | `/communities/{slug}/trends?space=` | Current trends plus a "Popular this week" fallback (see example below). **Built:** hashtags only, no `space` yet |
+| GET | `/communities/{slug}/hashtags/{tag}/posts` | Voices with a hashtag, newest first; case-insensitive; returns `hashtag: { tag, display }`. **Built** |
+| GET | `/communities/{slug}/trends/{term}/posts` | Posts for a phrase trend (Top / Latest). Later, with phrase trends |
 | GET | `/communities/{slug}/search?q=&type=posts\|users\|hashtags` | Search within community |
 
 ### 2.7 Media
@@ -92,9 +93,9 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.8 Notifications
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/notifications?filter=all\|mentions` | List (grouped) |
-| POST | `/notifications/read` | Mark read up to an ID |
-| GET | `/notifications/unread-count` | Badge |
+| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow, read, createdAt, actor, post }`. **Built:** ungrouped, no `filter` yet; hides voices that were deleted or hidden |
+| POST | `/notifications/read` | Mark read: `{ upToId? }`, all if omitted → 204. **Built** |
+| GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s until push exists) |
 | POST / DELETE | `/me/devices` | Register / remove push token |
 | GET / PATCH | `/me/notification-prefs` | Preferences |
 
@@ -151,17 +152,20 @@ Content-Type: application/json
 }
 ```
 
-**Trends**
+**Trends** (as built: hashtags only)
 ```json
 {
-  "data": [
-    { "rank": 1, "term": "#SRCElections", "kind": "hashtag", "post_count": 1243, "context": "Trending in UG" },
-    { "rank": 2, "term": "Volta Hall water", "kind": "phrase", "post_count": 318, "context": "Trending in UG · Halls" },
-    { "rank": 3, "term": "#UGCS301", "kind": "hashtag", "post_count": 96, "context": "Trending in UG · Computer Science" }
-  ],
-  "generated_at": "2026-12-17T08:15:00Z"
+  "data": {
+    "trending": [
+      { "rank": 1, "tag": "srcdebate", "display": "SRCDebate", "authors": 41, "posts": 63, "context": "Trending in UG" }
+    ],
+    "popular": [
+      { "tag": "voltahall", "display": "VoltaHall", "authors": 12, "posts": 19 }
+    ]
+  }
 }
 ```
+`authors` and `posts` count the last hour for `trending` and the last 7 days for `popular`. `popular` (tags used by at least 2 people this week, minus anything trending) keeps Explore useful while volume is low. Phrase trends will add `kind` and `term`, and spaces will add the `"Trending in UG · Halls"` style context.
 
 ## 4. Error codes (selection)
 

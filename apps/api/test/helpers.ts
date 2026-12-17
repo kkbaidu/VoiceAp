@@ -33,7 +33,7 @@ export function setupTestEnv(): TestEnv {
     await migrate(env.sql, () => {});
   });
   beforeEach(async () => {
-    await env.sql`TRUNCATE users, communities, verification_requests RESTART IDENTITY CASCADE`;
+    await env.sql`TRUNCATE users, communities, verification_requests, notifications RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
     env.clock = { now: new Date() };

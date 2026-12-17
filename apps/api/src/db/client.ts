@@ -1,6 +1,8 @@
 import postgres from "postgres";
 
 export type Sql = postgres.Sql;
+/** Either the pool or a transaction: anything that can run a tagged query. */
+export type Queryable = postgres.Sql | postgres.TransactionSql;
 
 export function createSql(url: string): Sql {
   return postgres(url, {

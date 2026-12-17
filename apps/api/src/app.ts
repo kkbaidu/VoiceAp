@@ -8,6 +8,8 @@ import { authRoutes } from "./modules/auth.js";
 import { communityRoutes } from "./modules/communities.js";
 import { postRoutes } from "./modules/posts.js";
 import { userRoutes } from "./modules/users.js";
+import { exploreRoutes } from "./modules/explore.js";
+import { notificationRoutes } from "./modules/notifications.js";
 
 export interface Deps {
   config: Config;
@@ -81,6 +83,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     communityRoutes(v1, ctx);
     postRoutes(v1, ctx);
     userRoutes(v1, ctx);
+    exploreRoutes(v1, ctx);
+    notificationRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

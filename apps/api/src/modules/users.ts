@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
+import { notify, unnotify } from "../lib/notify.js";
 
 const idParams = z.object({ id: z.uuid("Not a valid id") });
 
@@ -48,6 +49,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
       if (inserted.length) {
         await tx`UPDATE profiles SET follower_count = follower_count + 1 WHERE user_id = ${id}`;
         await tx`UPDATE profiles SET following_count = following_count + 1 WHERE user_id = ${viewer}`;
+        await notify(tx, { recipientId: id, actorId: viewer, type: "follow", now: ctx.now() });
       }
     });
     return { data: { following: true } };
@@ -61,6 +63,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
       if (deleted.length) {
         await tx`UPDATE profiles SET follower_count = follower_count - 1 WHERE user_id = ${id}`;
         await tx`UPDATE profiles SET following_count = following_count - 1 WHERE user_id = ${viewer}`;
+        await unnotify(tx, { actorId: viewer, type: "follow", recipientId: id });
       }
     });
     return { data: { following: false } };

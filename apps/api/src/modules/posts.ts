@@ -1,20 +1,21 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { createPostSchema, extractHashtags, paginationSchema } from "@voiceap/shared";
+import { createPostSchema, extractHashtagsWithDisplay, paginationSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import type { Sql } from "../db/client.js";
 import { notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { newId } from "../lib/ids.js";
 import { requireMember } from "../lib/membership.js";
+import { notify, unnotify } from "../lib/notify.js";
 
 type Params = { slug: string };
 type IdParams = { id: string };
 const idParams = z.object({ id: z.uuid("Not a valid id") });
-const cursorSchema = paginationSchema.extend({ cursor: z.uuid().optional() });
+export const cursorSchema = paginationSchema.extend({ cursor: z.uuid().optional() });
 
 /** Columns every post response needs; viewer state is computed for `viewer`. */
-function selectPosts(sql: Sql, viewer: string) {
+export function selectPosts(sql: Sql, viewer: string) {
   return sql`
     SELECT p.id, p.kind, p.body, p.reply_to_id AS "replyToId", p.root_id AS "rootId",
            p.like_count AS "likeCount", p.reply_count AS "replyCount", p.created_at AS "createdAt",
@@ -28,9 +29,9 @@ function selectPosts(sql: Sql, viewer: string) {
     LEFT JOIN memberships m ON m.user_id = p.author_id AND m.community_id = p.community_id`;
 }
 
-const visible = (sql: Sql) => sql`p.deleted_at IS NULL AND p.moderation_state = 'visible'`;
+export const visible = (sql: Sql) => sql`p.deleted_at IS NULL AND p.moderation_state = 'visible'`;
 
-function page<T extends { id: string }>(rows: T[], limit: number) {
+export function page<T extends { id: string }>(rows: T[], limit: number) {
   const items = rows.slice(0, limit);
   return { data: items, nextCursor: rows.length > limit ? items[items.length - 1]!.id : null };
 }
@@ -58,25 +59,30 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     const community = await requireMember(sql, userId, req.params.slug, ctx.now(), { mustAcceptRules: true });
 
     const id = newId();
+    let replyNotice: { recipientId: string } | null = null;
     await sql.begin(async (tx) => {
       let rootId: string | null = null;
       if (input.replyToId) {
-        const [parent] = await tx<{ id: string; root_id: string | null }[]>`
-          SELECT id, root_id FROM posts WHERE id = ${input.replyToId} AND community_id = ${community.id}
+        const [parent] = await tx<{ id: string; root_id: string | null; author_id: string }[]>`
+          SELECT id, root_id, author_id FROM posts WHERE id = ${input.replyToId} AND community_id = ${community.id}
             AND deleted_at IS NULL AND moderation_state = 'visible' FOR UPDATE`;
         if (!parent) throw notFound("The voice you're replying to");
         rootId = parent.root_id ?? parent.id;
         await tx`UPDATE posts SET reply_count = reply_count + 1 WHERE id = ${parent.id}`;
+        replyNotice = { recipientId: parent.author_id };
       }
       await tx`
         INSERT INTO posts (id, community_id, author_id, kind, reply_to_id, root_id, body, created_at)
         VALUES (${id}, ${community.id}, ${userId}, ${input.replyToId ? "reply" : "original"},
                 ${input.replyToId ?? null}, ${rootId}, ${input.body}, ${ctx.now()})`;
-      for (const tag of extractHashtags(input.body)) {
+      for (const { tag, display } of extractHashtagsWithDisplay(input.body)) {
         const [h] = await tx<{ id: string }[]>`
-          INSERT INTO hashtags (id, community_id, tag) VALUES (${newId()}, ${community.id}, ${tag})
+          INSERT INTO hashtags (id, community_id, tag, display) VALUES (${newId()}, ${community.id}, ${tag}, ${display})
           ON CONFLICT (community_id, tag) DO UPDATE SET tag = hashtags.tag RETURNING id`;
         await tx`INSERT INTO post_hashtags (post_id, hashtag_id) VALUES (${id}, ${h!.id}) ON CONFLICT DO NOTHING`;
+      }
+      if (replyNotice) {
+        await notify(tx, { recipientId: replyNotice.recipientId, actorId: userId, type: "reply", communityId: community.id, postId: id, now: ctx.now() });
       }
     });
     const [post] = await sql`${selectPosts(sql, userId)} WHERE p.id = ${id}`;
@@ -144,21 +150,31 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
   app.post<{ Params: IdParams }>("/posts/:id/like", async (req) => {
     const userId = await ctx.requireUser(req);
     const { id } = parse(idParams, req.params);
-    await loadPostForMember(ctx, userId, id);
-    const [row] = await sql<{ likeCount: number }[]>`
-      WITH ins AS (INSERT INTO likes (user_id, post_id) VALUES (${userId}, ${id}) ON CONFLICT DO NOTHING RETURNING post_id)
-      UPDATE posts SET like_count = like_count + (SELECT count(*) FROM ins)::int WHERE id = ${id} RETURNING like_count AS "likeCount"`;
-    return { data: { liked: true, likeCount: row!.likeCount } };
+    const post = await loadPostForMember(ctx, userId, id);
+    const row = await sql.begin(async (tx) => {
+      const inserted = await tx`INSERT INTO likes (user_id, post_id) VALUES (${userId}, ${id}) ON CONFLICT DO NOTHING RETURNING post_id`;
+      const [r] = await tx<{ likeCount: number }[]>`
+        UPDATE posts SET like_count = like_count + ${inserted.length} WHERE id = ${id} RETURNING like_count AS "likeCount"`;
+      if (inserted.length) {
+        await notify(tx, { recipientId: post.author_id, actorId: userId, type: "like", communityId: post.community_id, postId: id, now: ctx.now() });
+      }
+      return r!;
+    });
+    return { data: { liked: true, likeCount: row.likeCount } };
   });
 
   app.delete<{ Params: IdParams }>("/posts/:id/like", async (req) => {
     const userId = await ctx.requireUser(req);
     const { id } = parse(idParams, req.params);
     await loadPostForMember(ctx, userId, id);
-    const [row] = await sql<{ likeCount: number }[]>`
-      WITH del AS (DELETE FROM likes WHERE user_id = ${userId} AND post_id = ${id} RETURNING post_id)
-      UPDATE posts SET like_count = like_count - (SELECT count(*) FROM del)::int WHERE id = ${id} RETURNING like_count AS "likeCount"`;
-    return { data: { liked: false, likeCount: row!.likeCount } };
+    const row = await sql.begin(async (tx) => {
+      const deleted = await tx`DELETE FROM likes WHERE user_id = ${userId} AND post_id = ${id} RETURNING post_id`;
+      const [r] = await tx<{ likeCount: number }[]>`
+        UPDATE posts SET like_count = like_count - ${deleted.length} WHERE id = ${id} RETURNING like_count AS "likeCount"`;
+      if (deleted.length) await unnotify(tx, { actorId: userId, type: "like", postId: id });
+      return r!;
+    });
+    return { data: { liked: false, likeCount: row.likeCount } };
   });
 }
 

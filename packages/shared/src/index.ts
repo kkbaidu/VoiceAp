@@ -25,7 +25,7 @@ export const signupSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   handle: handleSchema,
-  displayName: z.string().trim().min(1).max(50),
+  displayName: z.string().trim().min(1, "Enter your name").max(50, "Names can be at most 50 characters"),
 });
 export type SignupInput = z.infer<typeof signupSchema>;
 
@@ -81,11 +81,37 @@ export type ApiErrorCode =
   | "rate_limited"
   | "internal_error";
 
+const HASHTAG_RE = /(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,50})/gu;
+
 /** Hashtags as stored: without '#', lower-cased for grouping. */
 export function extractHashtags(text: string): string[] {
-  const tags = new Set<string>();
-  for (const m of text.matchAll(/(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,50})/gu)) {
-    tags.add(m[1]!.toLowerCase());
+  return extractHashtagsWithDisplay(text).map((h) => h.tag);
+}
+
+/** Hashtags with the spelling the author used first, e.g. { tag: "voltahall", display: "VoltaHall" }. */
+export function extractHashtagsWithDisplay(text: string): { tag: string; display: string }[] {
+  const seen = new Map<string, string>();
+  for (const m of text.matchAll(HASHTAG_RE)) {
+    const display = m[1]!;
+    const tag = display.toLowerCase();
+    if (!seen.has(tag)) seen.set(tag, display);
   }
-  return [...tags];
+  return [...seen].map(([tag, display]) => ({ tag, display }));
+}
+
+/**
+ * Split text into plain and hashtag parts, so apps can make tags tappable.
+ * e.g. "Hi #UG" -> [{ text: "Hi " }, { text: "#UG", tag: "ug" }]
+ */
+export function splitHashtags(text: string): { text: string; tag?: string }[] {
+  const parts: { text: string; tag?: string }[] = [];
+  let last = 0;
+  for (const m of text.matchAll(HASHTAG_RE)) {
+    const start = m.index! + m[0].length - m[1]!.length - 1; // position of '#'
+    if (start > last) parts.push({ text: text.slice(last, start) });
+    parts.push({ text: "#" + m[1]!, tag: m[1]!.toLowerCase() });
+    last = start + m[1]!.length + 1;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
 }

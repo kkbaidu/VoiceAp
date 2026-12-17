@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "VoiceAp UG",
+    "slug": "voiceap",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "app.voiceap.ug"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#2F4A75",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.voiceap.ug"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "voiceap",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

@@ -1,0 +1,104 @@
+import Constants from "expo-constants";
+import * as SecureStore from "expo-secure-store";
+import type { ApiErrorCode } from "@voiceap/shared";
+
+/**
+ * Where the API lives. In the simulator "localhost" works. On a real phone running
+ * Expo Go we use the computer's LAN address that Expo already knows (hostUri).
+ * Set EXPO_PUBLIC_API_URL to override, e.g. for staging.
+ */
+function apiBase(): string {
+  if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL;
+  const host = Constants.expoConfig?.hostUri?.split(":")[0] ?? "localhost";
+  return `http://${host}:3100/v1`;
+}
+export const API_BASE = apiBase();
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ApiErrorCode | "network_error",
+    message: string,
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(message);
+  }
+}
+
+const ACCESS = "voiceap.access";
+const REFRESH = "voiceap.refresh";
+
+let accessToken: string | null = null;
+let onSignedOut: () => void = () => {};
+
+export const tokens = {
+  async load() {
+    accessToken = await SecureStore.getItemAsync(ACCESS);
+    return accessToken !== null;
+  },
+  async save(access: string, refresh: string) {
+    accessToken = access;
+    await SecureStore.setItemAsync(ACCESS, access);
+    await SecureStore.setItemAsync(REFRESH, refresh);
+  },
+  async clear() {
+    accessToken = null;
+    await SecureStore.deleteItemAsync(ACCESS);
+    await SecureStore.deleteItemAsync(REFRESH);
+  },
+  /** Called when the session can't be renewed, so the app can go back to the welcome screen. */
+  onSignedOut(fn: () => void) {
+    onSignedOut = fn;
+  },
+};
+
+// One refresh at a time, even if several requests hit a 401 together.
+let refreshing: Promise<boolean> | null = null;
+async function refresh(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const refreshToken = await SecureStore.getItemAsync(REFRESH);
+    if (!refreshToken) return false;
+    const res = await fetch(`${API_BASE}/auth/refresh`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => null);
+    if (!res?.ok) return false;
+    const { data } = await res.json();
+    await tokens.save(data.accessToken, data.refreshToken);
+    return true;
+  })().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+type Method = "GET" | "POST" | "DELETE";
+
+export async function api<T = unknown>(method: Method, path: string, body?: unknown, retry = true): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers: {
+        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "Can't reach VoiceAp. Check your connection and try again.");
+  }
+
+  if (res.status === 401 && retry && accessToken && !path.startsWith("/auth/")) {
+    if (await refresh()) return api<T>(method, path, body, false);
+    await tokens.clear();
+    onSignedOut();
+  }
+  if (res.status === 204) return undefined as T;
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = json.error ?? {};
+    throw new ApiError(res.status, e.code ?? "internal_error", e.message ?? "Something went wrong.", e.details?.fields ?? {});
+  }
+  return json as T;
+}

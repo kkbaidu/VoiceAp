@@ -72,7 +72,9 @@ flowchart LR
     H --> I[GET /trends]
 ```
 
-**Term extraction (MVP):** hashtags + frequent 1–3 word phrases (n-grams) after stop-word removal. Include a Ghanaian/campus stop-word list (e.g. common Twi/Pidgin fillers like "chale", "abeg", "paa" — build it from real data after launch). Later: a curated **entity list** (hall names, course codes like `UGCS301`, SRC candidates) to group variations.
+**As built (MVP, Dec 2026):** hashtags only, scored on request with one Postgres query over `post_hashtags` (no Redis, no snapshots yet): `cur` = unique authors in the last 60 minutes; `base` = unique authors in the same 2-hour slot on each of the previous 7 days ÷ 14; trend if `cur ≥ 5`, `(cur+1)/(base+1) ≥ 2` and ≥ 60% of the posts are visible; ranked by `z · log2(1+cur)`, top 20. Explore also shows "Popular this week" (≥ 2 authors) while nothing trends. This is fine for one campus; move to the pipeline above before the query gets slow or when phrases are added. Code: `apps/api/src/modules/explore.ts`.
+
+**Term extraction (target):** hashtags + frequent 1–3 word phrases (n-grams) after stop-word removal. Include a Ghanaian/campus stop-word list (e.g. common Twi/Pidgin fillers like "chale", "abeg", "paa" — build it from real data after launch). Later: a curated **entity list** (hall names, course codes like `UGCS301`, SRC candidates) to group variations.
 
 ### 2.4 Scoring
 
