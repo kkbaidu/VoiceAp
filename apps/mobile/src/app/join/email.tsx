@@ -64,6 +64,7 @@ function VerifyEmail() {
         <View style={{ marginTop: "auto", gap: 4, paddingTop: 16 }}>
           <Button title="Send code" onPress={onSubmit} loading={form.busy} />
           <Button title="Sign out" variant="text" onPress={signOut} />
+          <Button title="Delete account" variant="text" onPress={() => router.push("/settings/delete-account")} />
         </View>
       </KeyboardAvoidingView>
     </Screen>

@@ -23,11 +23,13 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/auth/signup` | `{ email \| phone, password, handle, display_name }` |
-| POST | `/auth/login` | Email/phone + password → tokens |
+| POST | `/auth/login` | Email/phone + password → tokens. **Built:** a closed account gets 403 `account_deleted` for 30 days; sending `restore: true` brings it back |
 | POST | `/auth/oauth/google` | Exchange Google ID token |
 | POST | `/auth/refresh` | Rotate refresh token |
 | POST | `/auth/logout` | Revoke current session |
-| POST | `/auth/password/forgot` · `/auth/password/reset` | Reset flow |
+| POST | `/auth/password/forgot` | **Built.** `{ email }` → 202 `{ expiresAt }`, the same whether or not the address has an account. 5 codes an hour per address |
+| POST | `/auth/password/reset` | **Built.** `{ email, code, password }` → 204. Signs out every device. 5 wrong guesses cancel the codes |
+| POST | `/me/delete` | **Built.** `{ password }` → `{ erasedAt }`. Closes the account at once and erases it after 30 days |
 | GET | `/auth/sessions` · DELETE `/auth/sessions/{id}` | See / revoke devices |
 
 ### 2.2 Communities & verification
@@ -196,6 +198,7 @@ Content-Type: application/json
 | 403 | `rules_not_accepted` | Must accept community rules first |
 | 403 | `membership_expired` | Re-verification needed |
 | 403 | `suspended` | User suspended in this community |
+| 403 | `account_deleted` | Right password, but the account was deleted in the last 30 days; sign in with `restore: true` to bring it back |
 | 404 | `not_found` | Or hidden from this viewer (don't reveal existence) |
 | 409 | `email_already_verified` | This institutional email already verifies another account |
 | 422 | `invalid_domain` | Email domain not accepted by this community |

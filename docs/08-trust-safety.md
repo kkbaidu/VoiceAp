@@ -74,6 +74,7 @@ If a post signals self-harm risk: show the poster supportive resources (UG Couns
 - **Rate limits:** new members 20 voices a day in their first week (300 after), 50 follows an hour, 20 reports an hour.
 - **Making moderators:** `pnpm mod:role <handle> moderator` (audit-logged).
 - **Appeals:** every notice has an Appeal button for 30 days. One appeal per decision. A different moderator reviews it (never the one who decided, never your own); moderators see the appeal in Settings → Moderation queue → Appeals. Overturning restores the voice or profile photo and cancels the strike, suspension or ban; the record stays, marked overturned. The person gets a notice with the result. Platform-admin review of severity-5 appeals is not separate yet.
+- **Deleting an account is not a way around moderation:** a ban or running suspension comes back when the same UG email is verified again, erasing waits for open reports and appeals, and reports the person sent stay without their name.
 - **Not built yet, needed before the pilot:** text/image classifiers and keyword lists, CSAM hash-matching, self-harm resources (the report screen shows 112 as a placeholder: verify numbers and add UG Counselling contacts), a strike ladder that escalates automatically, and a web console for moderators at a desk.
 
 ## 3. Legal considerations (Ghana) — get a lawyer to confirm

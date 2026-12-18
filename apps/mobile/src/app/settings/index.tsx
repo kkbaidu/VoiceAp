@@ -34,6 +34,7 @@ function Settings() {
             { text: "Sign out", style: "destructive", onPress: signOut },
           ])}
         />
+        <ListRow icon="trash" label="Delete account" destructive onPress={() => router.push("/settings/delete-account")} />
       </ScrollView>
     </Screen>
   );

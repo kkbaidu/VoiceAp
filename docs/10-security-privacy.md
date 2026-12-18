@@ -31,6 +31,8 @@
 - [x] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
 - [x] Link previews can't reach private networks: public addresses only, checked when connecting and after every redirect; standard ports, 8 s, size limits after unpacking. Pictures are copied and re-encoded, so seeing a voice never contacts the linked site
 - [x] Shared voices: only with the author's say, through an unguessable link; pages allow no scripts, stay out of search engines and aren't cached, so switching off works at once
+- [x] Password reset: emailed code, hashed, 10 min, 5 guesses; the answer never reveals whether an address has an account; resetting signs out every device
+- [ ] Limit on wrong passwords at sign-in
 - [ ] Short-lived access tokens (15 min), rotating refresh tokens with reuse detection
 
 **Infrastructure**
@@ -57,7 +59,7 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 | Minimality | Only collect what's needed: no IP-based location profiling, no contacts upload in MVP, optional profile fields |
 | Openness | Clear, short Privacy Policy; just-in-time explanations ("We use your UG email only to confirm you're at UG; other users can't see it") |
 | Security | Controls above |
-| Data-subject rights | In-app data export, correction, deletion; contact for requests |
+| Data-subject rights | In-app correction and deletion (built), data export (**not built yet**); contact for requests. Say in the Privacy Policy that a ban outlives the account as a keyed hash of the UG email |
 | Cross-border transfer | If servers are outside Ghana, document the safeguards (provider DPAs, encryption) and disclose in the policy |
 | Push notifications | Text goes through Expo, Apple and Google (outside Ghana): name them in the Privacy Policy. People can leave voice text out of notifications; moderator notices never say what they are about; off by default on the server |
 | Retention | See retention table in [04-data-model](04-data-model.md#7-data-retention) |
@@ -67,6 +69,6 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 - We never show your institutional email to other users.
 - We never sell your personal data.
 - We don't track your location.
-- You can download or delete your data at any time.
+- You can download or delete your data at any time. *(Don't publish this until the download is built.)*
 
 > Have the Privacy Policy and Terms reviewed by a Ghanaian lawyer. Templates from other apps don't cover Act 843 properly.

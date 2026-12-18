@@ -34,8 +34,18 @@ export type SignupInput = z.infer<typeof signupSchema>;
 export const loginSchema = z.object({
   email: emailSchema,
   password: z.string().min(1).max(200),
+  /** Bring back an account you deleted less than ACCOUNT_GRACE_DAYS ago. */
+  restore: z.boolean().optional(),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/** A deleted account can come back for this long; then it's erased. */
+export const ACCOUNT_GRACE_DAYS = 30;
+const codeSchema = z.string().trim().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code`);
+
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export const resetPasswordSchema = z.object({ email: emailSchema, code: codeSchema, password: passwordSchema });
+export const deleteAccountSchema = z.object({ password: z.string().min(1, "Enter your password").max(200) });
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 
@@ -46,7 +56,7 @@ export const startVerificationSchema = z.object({
 export type StartVerificationInput = z.infer<typeof startVerificationSchema>;
 
 export const confirmVerificationSchema = z.object({
-  code: z.string().trim().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code`),
+  code: codeSchema,
 });
 
 // ── Photos ──────────────────────────────────────────────────────────────────
@@ -115,6 +125,7 @@ export type ApiErrorCode =
   | "rate_limited"
   | "suspended"
   | "sharing_off"
+  | "account_deleted"
   | "blocked"
   | "internal_error";
 

@@ -12,7 +12,7 @@ interface AuthState {
   /** The UG membership, if the user has an active one. */
   ug: Membership | null;
   signUp(input: { email: string; password: string; handle: string; displayName: string }): Promise<void>;
-  signIn(input: { email: string; password: string }): Promise<void>;
+  signIn(input: { email: string; password: string; restore?: boolean }): Promise<void>;
   signOut(): Promise<void>;
   /** Re-read the profile and memberships (e.g. after verifying). */
   reload(): Promise<void>;

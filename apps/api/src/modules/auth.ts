@@ -5,6 +5,8 @@ import { ApiError } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { hashPassword, newRefreshToken, sha256, verifyPassword } from "../lib/crypto.js";
 import { signAccessToken } from "../lib/tokens.js";
+import { erasedOn, reopenAccount } from "../lib/accounts.js";
+import { longDate } from "./accounts.js";
 import { newId } from "../lib/ids.js";
 
 const REFRESH_TTL_DAYS = 90;
@@ -42,11 +44,16 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/auth/login", async (req) => {
     const input = parse(loginSchema, req.body);
-    const [user] = await sql<{ id: string; password_hash: string; status: string }[]>`
-      SELECT id, password_hash, status FROM users WHERE login_email = ${input.email}`;
+    const [user] = await sql<{ id: string; password_hash: string; status: string; deleted_at: Date | null }[]>`
+      SELECT id, password_hash, status, deleted_at FROM users WHERE login_email = ${input.email}`;
     // Same message whether the email or the password is wrong.
-    if (!user || user.status !== "active" || !(await verifyPassword(user.password_hash, input.password))) {
-      throw new ApiError(401, "invalid_credentials", "That email and password don't match.");
+    const wrong = () => new ApiError(401, "invalid_credentials", "That email and password don't match.");
+    if (!user || user.status === "suspended" || !(await verifyPassword(user.password_hash, input.password))) throw wrong();
+    if (user.status === "deleted") {
+      const until = erasedOn(user.deleted_at!);
+      if (until <= ctx.now()) throw wrong();
+      if (!input.restore) throw new ApiError(403, "account_deleted", `You deleted this account. It will be erased on ${longDate(until)}.`);
+      if (!(await sql.begin((tx) => reopenAccount(tx, user.id, ctx.now())))) throw wrong();
     }
     const { sessionId: _, ...tokens } = await issueSession(user.id, req.headers["user-agent"]);
     return { data: tokens };

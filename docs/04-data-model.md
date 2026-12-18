@@ -263,10 +263,11 @@ erDiagram
 - **As built (migration 009):** `devices` is keyed by push token and linked to a login session; `notification_prefs` has one boolean column per kind plus `previews` (email digests and quiet hours are not built); `notifications.pushed_at` marks what the push worker has handled; `push_receipts` holds sent pushes for up to a day until Expo reports delivery.
 - **As built (migration 010):** `links` has one row per web address (title, description, our copy of the picture, when to fetch next); `posts.link_id` points to the first link in a voice, when it has no photos and isn't a quote.
 - **As built (migration 011):** `posts.shareable` is chosen by the author when posting (voices from before are members-only); `posts.share_key` is the random part of the public link, made on first share; `profiles.allow_sharing` is the author's switch for all their voices.
+- **As built (migration 012):** `password_resets` has one row per code asked for (keyed hash of the address, hash of the code, wrong guesses), whether or not the address has an account. `carried_sanctions` keeps a ban or running suspension after an account is erased, as a keyed hash of the verified email. `reports.reporter_id` becomes null when the reporter's account is erased.
 - **As built (migration 005):** `revoice_of_id` cascades on delete; `quote_of_id` is set to null if the quoted voice is ever hard-deleted (normally voices are soft-deleted and the quote shows "unavailable"). Mentions are stored only for members of the voice's community.
 - A **revoice** is a row in `posts` with `kind='revoice'` and empty body, so it shows up in timelines naturally. `UNIQUE (author_id, revoice_of_id) WHERE kind='revoice'` stops double revoicing.
 - Counters (`like_count`, etc.) are **denormalised** for fast reads, updated in the same transaction or by a worker; a nightly job reconciles drift.
-- `deleted_at` = soft delete (keeps threads intact, shows "This voice was deleted"). A purge job hard-deletes content 30 days later, per the privacy policy.
+- `deleted_at` = soft delete (keeps threads intact, shows "This voice was deleted"). A purge job hard-deletes content 30 days later, per the privacy policy (**not built yet** for single voices; built for closed accounts).
 - Indexes:
   - `posts (community_id, created_at DESC) WHERE deleted_at IS NULL AND moderation_state='visible'` — community feed.
   - `posts (author_id, created_at DESC)` — profile timeline.
@@ -480,9 +481,11 @@ erDiagram
 
 | Data | Retention |
 |------|-----------|
-| Deleted posts | Soft-deleted immediately, hard-deleted after 30 days (unless under a legal hold or active moderation case) |
+| Deleted posts | Soft-deleted immediately, hard-deleted after 30 days (unless under a legal hold or active moderation case). **The 30-day purge is not built yet** |
 | Verification evidence (e.g. uploaded document) | Deleted within 7 days of the decision; only the outcome is kept |
 | OTP codes | Hash only; expire in 10 min; purged after 24 h |
 | Sessions | Until logout or 90 days inactivity |
 | Audit log | 2 years |
-| Closed accounts | Personal data erased within 30 days; posts anonymised as "Deleted user" or removed per user choice |
+| Closed accounts | **Built.** Hidden at once; signing in within 30 days restores everything. After that the account, voices, photos, likes, follows and verification are erased by the hourly job. Erasing waits while a report about the person, or an appeal of theirs, is open |
+| Bans and suspensions of erased accounts | Keyed hash of the verified email, until the ban is applied to a new account or the suspension ends |
+| Password reset codes | Hash only; expire in 10 min; purged after 24 h |

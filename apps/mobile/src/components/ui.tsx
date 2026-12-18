@@ -17,11 +17,11 @@ export function Screen({ children, edges = ["top", "bottom"], style }: { childre
 
 export function Button({
   title, onPress, variant = "primary", loading, disabled, compact,
-}: { title: string; onPress: () => void; variant?: "primary" | "outline" | "text"; loading?: boolean; disabled?: boolean; compact?: boolean }) {
+}: { title: string; onPress: () => void; variant?: "primary" | "outline" | "text" | "danger"; loading?: boolean; disabled?: boolean; compact?: boolean }) {
   const t = useTheme();
   const off = disabled || loading;
   const bg = variant === "primary" ? t.primary : "transparent";
-  const fg = variant === "primary" ? t.onPrimary : variant === "outline" ? t.ink : t.link;
+  const fg = variant === "primary" ? t.onPrimary : variant === "outline" ? t.ink : variant === "danger" ? t.danger : t.link;
   return (
     <Pressable
       accessibilityRole="button"
@@ -32,6 +32,7 @@ export function Button({
         s.button,
         { backgroundColor: bg, opacity: off ? 0.5 : pressed ? 0.85 : 1 },
         variant === "outline" && { borderWidth: 1, borderColor: t.inputBorder },
+        variant === "danger" && { borderWidth: 1, borderColor: t.danger },
         variant === "text" && { height: 44 },
         compact && { height: 40, paddingHorizontal: 18 },
       ]}

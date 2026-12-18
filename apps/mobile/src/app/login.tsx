@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, type TextInputInstance } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View, type TextInputInstance } from "react-native";
 import { router } from "expo-router";
 import { loginSchema } from "@voiceap/shared";
 import { nextStep, useAuth } from "../lib/auth";
 import { useForm } from "../lib/forms";
+import { signInOrRestore } from "../lib/restore";
 import { BackButton, Button, ErrorBox, Field, Screen, Title } from "../components/ui";
 
 export default function Login() {
@@ -14,8 +15,7 @@ export default function Login() {
 
   const onSubmit = () =>
     form.submit(v, async (data) => {
-      await auth.signIn(data);
-      router.replace("/"); // the welcome screen forwards to the right step
+      if (await signInOrRestore(auth, data)) router.replace("/"); // the welcome screen forwards to the right step
     });
 
   return (
@@ -31,7 +31,9 @@ export default function Login() {
             error={form.fieldErrors.password} secureTextEntry autoComplete="current-password" textContentType="password"
             returnKeyType="go" onSubmitEditing={onSubmit} />
           <ErrorBox message={form.error} />
+          <View style={{ height: 20 }} />
           <Button title="Sign in" onPress={onSubmit} loading={form.busy} />
+          <Button title="Forgot password?" variant="text" onPress={() => router.push({ pathname: "/forgot-password", params: { email: v.email.trim() } })} />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

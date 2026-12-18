@@ -4,6 +4,7 @@ import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { generateOtp, hashOtp, safeEqualHex } from "../lib/crypto.js";
+import { applyCarriedSanctions } from "../lib/accounts.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity } from "../lib/membership.js";
 
@@ -128,11 +129,12 @@ export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!emailRow) throw new ApiError(409, "email_already_verified", "This email already verifies another VoiceAp account.");
 
       const expiresAt = new Date(now.getTime() + rule.membership_valid_days * 86_400_000);
+      const banned = await applyCarriedSanctions(tx, { userId, communityId: v.community_id, email: v.email, secret: ctx.config.OTP_SECRET, now });
       const [m] = await tx`
         INSERT INTO memberships (id, user_id, community_id, affiliation, status, verified_via_email_id, verified_method, verified_at, expires_at)
-        VALUES (${newId()}, ${userId}, ${v.community_id}, ${rule.default_affiliation}, 'active', ${emailRow.id}, 'email_domain', ${now}, ${expiresAt})
+        VALUES (${newId()}, ${userId}, ${v.community_id}, ${rule.default_affiliation}, ${banned ? "banned" : "active"}, ${emailRow.id}, 'email_domain', ${now}, ${expiresAt})
         ON CONFLICT (user_id, community_id) DO UPDATE SET
-          status = CASE WHEN memberships.status IN ('banned','suspended') THEN memberships.status ELSE 'active' END,
+          status = CASE WHEN memberships.status IN ('banned','suspended') THEN memberships.status ELSE EXCLUDED.status END,
           affiliation = EXCLUDED.affiliation, verified_via_email_id = EXCLUDED.verified_via_email_id,
           verified_at = EXCLUDED.verified_at, expires_at = EXCLUDED.expires_at
         RETURNING affiliation, status, expires_at AS "expiresAt", rules_accepted_at IS NOT NULL AS "rulesAccepted"`;
