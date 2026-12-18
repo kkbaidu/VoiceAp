@@ -32,6 +32,10 @@ textarea{min-height:76px;resize:vertical;display:block}
 .error{border:1px solid var(--danger);border-radius:10px;color:var(--danger);padding:10px 14px}
 .note{background:var(--note);color:var(--note-ink);border-radius:10px;padding:10px 14px}
 
+input.code{font-size:24px;letter-spacing:.3em;font-variant-numeric:tabular-nums;max-width:220px}
+.check{display:flex;align-items:center;gap:10px;margin-bottom:2px;cursor:pointer}.check input{margin:0;flex:none;width:18px;height:18px;accent-color:var(--primary)}
+.link.flush{padding-left:0}
+
 /* Desk */
 .desk{height:100%;display:grid;grid-template-rows:auto auto 1fr}
 .bar{grid-row:1;display:flex;align-items:center;gap:24px;padding:0 20px;border-bottom:1px solid var(--line);min-height:56px}
@@ -103,6 +107,7 @@ dialog .actions{margin-top:20px;justify-content:flex-end}
   .panes{grid-template-columns:1fr}
   .list{border-right:0}
   .panes.has-detail .list,.panes:not(.has-detail):not(.words-only) .detail{display:none}
+  .who{flex-wrap:wrap;justify-content:flex-end;gap:0 4px}.who .muted{display:none}
   .back{display:block}
   .case{padding:16px 16px 56px}
 }

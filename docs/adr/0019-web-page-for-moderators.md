@@ -22,4 +22,4 @@ Moderators could only work in the app, one screen at a time. Going through a que
 ## Consequences
 - Positive: moderators can work on any laptop, and a stolen cookie can't reach the rest of the account.
 - Negative / trade-offs: the 30-minute limit is kept by the page, not the server; the server's limit is 8 hours. There are no desktop alerts: the tab's title shows how many cases wait, and phones still get the push.
-- Follow-ups: ask for a second factor at sign-in; let moderators of several communities switch between them (the page uses their first).
+- Follow-ups: a second step at sign-in (done, [ADR-0020](0020-email-code-for-moderator-web-sign-in.md)); let moderators of several communities switch between them (the page uses their first).

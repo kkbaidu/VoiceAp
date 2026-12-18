@@ -45,7 +45,9 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { dateStyle:
 const time = (iso: string, text = agoText(iso)) => h("time", { datetime: iso, title: when(iso) }, text);
 
 // ── State ───────────────────────────────────────────────────────────────────
-interface Me { handle: string; displayName: string; communities: { slug: string; shortName: string }[]; expiresAt: string }
+interface Me { handle: string; displayName: string; communities: { slug: string; shortName: string }[]; expiresAt: string; trusted: boolean }
+/** The password was right; now the code we emailed. */
+interface CodeStep { ticket: string; sentTo: string; expiresAt: string }
 interface Term { id: string; phrase: string; reason: ScreenReason }
 type Tab = "open" | "appeals" | "resolved" | "words";
 const TABS: Record<Tab, string> = { open: "To review", appeals: "Appeals", resolved: "Resolved", words: "Words to watch" };
@@ -89,11 +91,11 @@ function signedOut(why?: string) {
   showSignIn(why);
 }
 
-async function signOut(why?: string) {
+async function signOut(why?: string, forget = false) {
   drafts.clear();
   appealDrafts.clear();
   signedOut(why);
-  await api("DELETE", "/moderate/session").catch(() => showSignIn("Couldn't reach VoiceAp to sign you out. Check your connection, then close this browser."));
+  await api("DELETE", `/moderate/session${forget ? "?forget=true" : ""}`).catch(() => showSignIn("Couldn't reach VoiceAp to sign you out. Check your connection, then close this browser."));
 }
 
 function showSignIn(why?: string) {
@@ -111,10 +113,10 @@ function showSignIn(why?: string) {
       button.disabled = true;
       error.hidden = true;
       try {
-        const who = await api<Me>("POST", "/moderate/session", { email: email.value, password: password.value });
-        lastActive = Date.now();
-        localStorage.setItem(ACTIVE_KEY, String(lastActive));
-        enter(who);
+        const credentials = { email: email.value, password: password.value };
+        const next = await api<Me | CodeStep>("POST", "/moderate/session", credentials);
+        if ("ticket" in next) showCode(next, credentials);
+        else welcome(next);
       } catch (err) {
         error.textContent = message(err, "Couldn't reach VoiceAp. Check your connection.");
         error.hidden = false;
@@ -124,9 +126,63 @@ function showSignIn(why?: string) {
       h("div", {}, h("label", { for: "email" }, "Email"), email),
       h("div", {}, h("label", { for: "password" }, "Password"), password),
       h("div", {}, button)),
-    h("p", { class: "muted" }, "Use the email and password you use in the app. You'll be signed out after 8 hours, or 30 minutes without activity."),
+    h("p", { class: "muted" }, "Use the email and password you use in the app. We'll send a code to your UG email. You'll be signed out after 8 hours, or 30 minutes without activity."),
   ));
   email.focus();
+}
+
+function welcome(who: Me) {
+  lastActive = Date.now();
+  localStorage.setItem(ACTIVE_KEY, String(lastActive));
+  enter(who);
+}
+
+/** The second step. The password stays in memory only, to ask for another code. */
+function showCode(step: CodeStep, credentials: { email: string; password: string }) {
+  const note = h("p", { class: "note", role: "status", hidden: true }, "We sent a new code.");
+  const error = h("p", { class: "error", role: "alert", hidden: true });
+  const fail = (e: unknown) => { note.hidden = true; error.textContent = message(e, "Couldn't reach VoiceAp. Check your connection."); error.hidden = false; };
+  const code = h("input", { type: "text", id: "code", class: "code", inputmode: "numeric", autocomplete: "one-time-code", maxlength: 6, required: true, pattern: "[0-9]{6}", title: "6 digits" });
+  const trust = h("input", { type: "checkbox", id: "trust" });
+  const button = h("button", { class: "button", type: "submit" }, "Sign in");
+  const again = h("button", { class: "link", type: "button", onClick: async () => {
+    again.disabled = true;
+    error.hidden = note.hidden = true;
+    try {
+      const next = await api<Me | CodeStep>("POST", "/moderate/session", credentials);
+      if (!("ticket" in next)) { welcome(next); return; }
+      step = next;
+      note.hidden = false;
+      code.value = "";
+      code.focus();
+    } catch (e) { fail(e); }
+    again.disabled = false;
+  } }, "Send a new code");
+  app.replaceChildren(h("main", { class: "signin" },
+    h("p", { class: "brand" }, "VoiceAp ", h("b", {}, "UG")),
+    h("h1", {}, "Check your email"),
+    h("p", {}, "We sent a 6-digit code to ", h("strong", {}, step.sentTo), ". It works for 10 minutes."),
+    note, error,
+    h("form", { class: "form", onSubmit: async (e) => {
+      e.preventDefault();
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        welcome(await api<Me>("POST", "/moderate/session/code", { ticket: step.ticket, code: code.value, trust: trust.checked }));
+      } catch (err) {
+        fail(err);
+        button.disabled = false;
+        code.select();
+      }
+    } },
+      h("div", {}, h("label", { for: "code" }, "Code"), code),
+      h("div", {},
+        h("label", { class: "check", for: "trust" }, trust, "Trust this computer for 30 days"),
+        h("p", { class: "muted" }, "Only on your own computer. You'll still need your password.")),
+      h("div", { class: "actions" }, button, again)),
+    h("p", {}, h("button", { class: "link flush", type: "button", onClick: () => showSignIn() }, "‹ Use another account")),
+  ));
+  code.focus();
 }
 
 // ── The desk ────────────────────────────────────────────────────────────────
@@ -151,7 +207,8 @@ function enter(who: Me) {
     h("header", { class: "bar" },
       h("span", { class: "brand" }, "VoiceAp ", h("b", {}, who.communities[0]!.shortName)),
       parts.nav,
-      h("div", { class: "who" }, h("span", { class: "muted" }, `@${who.handle}`), h("button", { class: "link", type: "button", onClick: () => void signOut() }, "Sign out"))),
+      h("div", { class: "who" }, h("span", { class: "muted" }, `@${who.handle}`), who.trusted && h("button", { class: "link", type: "button", onClick: () => void signOut("This computer will ask for a code next time.", true) }, "Forget this computer"),
+        h("button", { class: "link", type: "button", onClick: () => void signOut() }, "Sign out"))),
     parts.offline, parts.panes));
   open();
 }

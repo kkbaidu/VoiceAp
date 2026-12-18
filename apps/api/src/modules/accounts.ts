@@ -7,6 +7,7 @@ import { ApiError } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
 import { checkPassword, forgetAttempts } from "../lib/password-guard.js";
 import { mailLater, type Mail } from "../lib/mailer.js";
+import { forgetWebSignIns } from "../lib/web-codes.js";
 import { parse } from "../lib/validate.js";
 
 const CODE_TTL_MS = 10 * 60_000;
@@ -70,6 +71,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       // Whoever knew the old password is signed out everywhere.
       await tx`UPDATE sessions SET revoked_at = ${now} WHERE user_id = ${match.user_id} AND revoked_at IS NULL`;
       await tx`DELETE FROM devices WHERE user_id = ${match.user_id}`;
+      await forgetWebSignIns(tx, match.user_id);
       await tx`UPDATE data_exports SET expires_at = ${now} WHERE user_id = ${match.user_id} AND expires_at > ${now}`;
       await forgetAttempts(tx, ctx.config.OTP_SECRET, email);
       return true;

@@ -62,6 +62,9 @@ export const startVerificationSchema = z.object({
 });
 export type StartVerificationInput = z.infer<typeof startVerificationSchema>;
 
+/** The second step of signing in to the web page for moderators. */
+export const webCodeSchema = z.object({ ticket: z.string().min(1).max(100), code: codeSchema, trust: z.boolean().default(false) });
+
 export const confirmVerificationSchema = z.object({
   code: codeSchema,
 });

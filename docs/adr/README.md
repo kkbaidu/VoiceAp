@@ -23,3 +23,4 @@ An ADR captures **one** important decision: the context, the choice, and its con
 | [0017](0017-alert-moderators-to-urgent-cases.md) | Alert every moderator when a case becomes urgent | Accepted |
 | [0018](0018-strike-ladder-suggests-moderators-decide.md) | The strike ladder suggests the next step; moderators decide | Accepted |
 | [0019](0019-web-page-for-moderators.md) | A web page for moderators, served by the API | Accepted |
+| [0020](0020-email-code-for-moderator-web-sign-in.md) | Email a code when moderators sign in on the web | Accepted |

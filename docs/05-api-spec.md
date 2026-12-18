@@ -141,8 +141,9 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/moderate` | The page. **Built** |
-| POST | `/moderate/session` | `{ email, password }` → sets the cookie and returns `{ handle, displayName, communities, expiresAt }`. `403` for anyone who isn't a moderator. Counts towards the limit on wrong passwords. **Built** |
-| GET / DELETE | `/moderate/session` | Who is signed in / sign out. **Built** |
+| POST | `/moderate/session` | `{ email, password }` → `202 { ticket, sentTo, expiresAt }` and an emailed code, or `201` signed in on a trusted computer. `403` for anyone who isn't a moderator. Counts towards the limit on wrong passwords; 5 unused codes an hour, 10 a day. **Built** |
+| POST | `/moderate/session/code` | `{ ticket, code, trust? }` → sets the cookie and returns `{ handle, displayName, communities, expiresAt, trusted }`. `422 code_invalid`, `410 code_expired`. **Built** |
+| GET / DELETE | `/moderate/session` | Who is signed in / sign out (`?forget=true` also stops trusting this computer). **Built** |
 
 ### 2.10 Account & privacy
 | Method | Path | Description |
