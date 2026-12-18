@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
+import { updateProfileSchema } from "@voiceap/shared";
 import { notify, unnotify } from "../lib/notify.js";
 import { isBlockedEitherWay, requireUnderFollowLimit } from "../lib/safety.js";
 
@@ -10,12 +11,32 @@ const idParams = z.object({ id: z.uuid("Not a valid id") });
 
 export function userRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
+  const profileColumns = sql`
+    p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl",
+    p.programme, p.hall, p.year,
+    p.follower_count AS "followerCount", p.following_count AS "followingCount"`;
 
   app.get("/me", async (req) => {
     const userId = await ctx.requireUser(req);
     const [me] = await sql`
-      SELECT u.id, u.login_email AS email, p.handle, p.display_name AS "displayName", p.bio,
-             p.avatar_url AS "avatarUrl", p.follower_count AS "followerCount", p.following_count AS "followingCount"
+      SELECT u.id, u.login_email AS email, ${profileColumns}
+      FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;
+    return { data: me };
+  });
+
+  // Edit your own name, bio and optional campus details. The handle can't change here (it's in links and mentions).
+  app.patch("/me/profile", async (req) => {
+    const userId = await ctx.requireUser(req);
+    const input = parse(updateProfileSchema, req.body);
+    const set: Record<string, unknown> = {};
+    if (input.displayName !== undefined) set.display_name = input.displayName;
+    if (input.bio !== undefined) set.bio = input.bio;
+    if (input.programme !== undefined) set.programme = input.programme;
+    if (input.hall !== undefined) set.hall = input.hall;
+    if (input.year !== undefined) set.year = input.year;
+    if (Object.keys(set).length) await sql`UPDATE profiles SET ${sql(set)} WHERE user_id = ${userId}`;
+    const [me] = await sql`
+      SELECT u.id, u.login_email AS email, ${profileColumns}
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;
     return { data: me };
   });
@@ -24,8 +45,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get<{ Params: { handle: string } }>("/users/:handle", async (req) => {
     const viewer = await ctx.requireUser(req);
     const [user] = await sql`
-      SELECT p.user_id AS id, p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl",
-             p.follower_count AS "followerCount", p.following_count AS "followingCount",
+      SELECT p.user_id AS id, ${profileColumns},
              EXISTS (SELECT 1 FROM follows WHERE follower_id = ${viewer} AND followee_id = p.user_id) AS "followedByViewer",
              EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ${viewer} AND blocked_id = p.user_id) AS "blockedByViewer",
              EXISTS (SELECT 1 FROM blocks WHERE blocker_id = p.user_id AND blocked_id = ${viewer}) AS "blocksViewer",

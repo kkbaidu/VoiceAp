@@ -39,7 +39,9 @@ erDiagram
         text bio
         text avatar_url
         text banner_url
-        jsonb extra "programme, hall, year (optional)"
+        text programme "optional, 60 chars"
+        text hall "optional, 40 chars"
+        smallint year "optional, 1-8, shown as Level 100-800"
         int follower_count "denormalised"
         int following_count "denormalised"
     }
@@ -383,8 +385,11 @@ erDiagram
         uuid action_id FK
         uuid user_id FK
         text statement
+        uuid community_id FK
         text status "open | upheld | overturned"
-        uuid reviewed_by FK
+        uuid reviewed_by FK "never the moderator who decided"
+        text user_message "shown to the person"
+        timestamptz decided_at
     }
     SANCTIONS {
         uuid id PK
@@ -393,6 +398,7 @@ erDiagram
         text kind "warning | posting_limit | suspension | ban"
         timestamptz starts_at
         timestamptz ends_at
+        timestamptz revoked_at "set when overturned on appeal"
     }
     TREND_SNAPSHOTS {
         uuid id PK

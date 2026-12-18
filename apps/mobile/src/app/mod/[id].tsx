@@ -120,7 +120,7 @@ function CaseScreen() {
           <Text style={{ color: t.ink, fontSize: 15 }}>{h.voices} voices · {h.activeStrikes} active {h.activeStrikes === 1 ? "strike" : "strikes"}{h.status && h.status !== "active" ? ` · ${h.status}` : ""}</Text>
           {h.suspendedUntil ? <Text style={{ color: t.danger, fontSize: 15 }}>Suspended until {new Date(h.suspendedUntil).toLocaleString()}</Text> : null}
           {h.pastDecisions.length ? h.pastDecisions.map((d, i) => (
-            <Text key={i} style={{ color: t.muted, fontSize: 14 }}>{ACTION_LABEL[d.action]}{d.rule ? ` · rule ${d.rule}` : ""} · {timeAgo(d.createdAt)} ago</Text>
+            <Text key={i} style={{ color: t.muted, fontSize: 14 }}>{ACTION_LABEL[d.action]}{d.rule ? ` · rule ${d.rule}` : ""} · {timeAgo(d.createdAt)} ago{d.overturned ? " · overturned on appeal" : ""}</Text>
           )) : <Text style={{ color: t.muted, fontSize: 14 }}>No earlier decisions.</Text>}
         </View>
 

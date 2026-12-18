@@ -12,6 +12,7 @@ import { exploreRoutes } from "./modules/explore.js";
 import { notificationRoutes } from "./modules/notifications.js";
 import { safetyRoutes } from "./modules/safety.js";
 import { moderationRoutes } from "./modules/moderation.js";
+import { appealRoutes } from "./modules/appeals.js";
 
 export interface Deps {
   config: Config;
@@ -89,6 +90,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     notificationRoutes(v1, ctx);
     safetyRoutes(v1, ctx);
     moderationRoutes(v1, ctx);
+    appealRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

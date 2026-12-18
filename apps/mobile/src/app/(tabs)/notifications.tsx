@@ -7,13 +7,7 @@ import { useUnread } from "../../lib/unread";
 import { font, useTheme } from "../../lib/theme";
 import { Icon, type IconName } from "../../components/Icon";
 import { Avatar, Button, Screen } from "../../components/ui";
-
-interface Moderation {
-  action: "remove" | "warn" | "suspend" | "ban";
-  message: string | null;
-  rule: { position: number; title: string } | null;
-  endsAt: string | null;
-}
+import { appealResultText, dayMonth, decisionText, type Decision } from "../../lib/moderation";
 
 type Notification = {
   id: string;
@@ -22,24 +16,12 @@ type Notification = {
   post: { id: string; body: string; replyToId: string | null } | null;
 } & (
   | { type: "like" | "reply" | "follow"; actor: { id: string; handle: string; displayName: string }; moderation: null }
-  | { type: "moderation"; actor: null; moderation: Moderation }
+  | { type: "moderation" | "appeal"; actor: null; moderation: Decision }
 );
 
 type SocialType = "like" | "reply" | "follow";
 const VERB: Record<SocialType, string> = { like: "liked your voice", reply: "replied to your voice", follow: "followed you" };
 const ICON: Record<SocialType, IconName> = { like: "heartFill", reply: "reply", follow: "follow" };
-
-/** What a moderation notice says: what happened, and which rule (docs/08 §1.2). */
-function moderationText(m: Moderation, aboutPost: boolean): string {
-  const rule = m.rule ? ` for breaking rule ${m.rule.position}, "${m.rule.title}"` : "";
-  const removed = aboutPost ? " Your voice was removed." : "";
-  switch (m.action) {
-    case "remove": return `A UG moderator removed your voice${rule}.`;
-    case "warn": return `You got a warning${rule}.${removed} Repeated breaks can lead to a suspension.`;
-    case "suspend": return `You can't post, reply or like${m.endsAt ? ` until ${new Date(m.endsAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${rule}.${removed}`;
-    case "ban": return `You were banned from VoiceAp UG${rule}.`;
-  }
-}
 
 export default function Notifications() {
   const t = useTheme();
@@ -73,7 +55,7 @@ export default function Notifications() {
   }
 
   const open = (n: Notification) => {
-    if (n.type === "moderation") return; // the notice says it all; the voice is gone
+    if (!n.actor) return; // moderator notices say it all
     if (n.type === "follow" || !n.post) router.push(`/profile/${n.actor.handle}`);
     else router.push(`/post/${n.post.id}`);
   };
@@ -93,22 +75,8 @@ export default function Notifications() {
           : error ? <View style={{ padding: 24, gap: 12 }}><Text style={{ color: t.muted, textAlign: "center" }}>{error}</Text><Button title="Try again" variant="outline" onPress={load} /></View>
           : <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22, textAlign: "center", padding: 32 }}>When people like, reply to or follow you, you'll see it here.</Text>
         }
-        renderItem={({ item: n }) => n.type === "moderation" ? (
-          <View
-            accessible
-            accessibilityLabel={`${n.read ? "" : "New. "}Notice from UG moderators. ${moderationText(n.moderation, !!n.post)}${n.moderation.message ? ` Message: ${n.moderation.message}` : ""}${n.post ? ` Your voice: ${n.post.body}` : ""}`}
-            style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: n.read ? t.bg : t.tint }}
-          >
-            <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}>
-              <Icon name="shield" size={24} color={t.danger} />
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-              <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>UG moderators · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
-              <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{moderationText(n.moderation, !!n.post)}</Text>
-              {n.moderation.message ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, fontStyle: "italic" }}>"{n.moderation.message}"</Text> : null}
-              {n.post ? <Text numberOfLines={3} style={{ color: t.muted, fontSize: 14, lineHeight: 20, borderLeftWidth: 3, borderLeftColor: t.line, paddingLeft: 10 }}>{n.post.body}</Text> : null}
-            </View>
-          </View>
+        renderItem={({ item: n }) => !n.actor ? (
+          <ModerationNotice n={n} />
         ) : (
           <Pressable
             accessibilityRole="button"
@@ -133,5 +101,49 @@ export default function Notifications() {
         )}
       />
     </Screen>
+  );
+}
+
+/** A moderator decision, or the result of an appeal against one. Decisions can be appealed for 30 days. */
+function ModerationNotice({ n }: { n: Extract<Notification, { actor: null }> }) {
+  const t = useTheme();
+  const m = n.moderation;
+  const isResult = n.type === "appeal";
+  const text = isResult ? appealResultText(m) : decisionText(m, !!n.post);
+  const message = isResult ? m.appeal?.message : m.message;
+  const ap = m.appeal;
+  const appealStatus = isResult ? null
+    : ap?.status === "open" ? "Appeal sent. A different moderator will review it."
+    : ap ? `You appealed. ${ap.status === "overturned" ? "The decision was overturned." : "The decision was kept."}`
+    : null;
+
+  return (
+    <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: n.read ? t.bg : t.tint }}>
+      <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}>
+        <Icon name="shield" size={24} color={isResult && ap?.status === "overturned" ? t.primary : t.danger} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+        <View accessible accessibilityLabel={`${n.read ? "" : "New. "}${isResult ? "Appeal result" : "Notice"} from UG moderators. ${text}${message ? ` Message: ${message}` : ""}${n.post ? ` Your voice: ${n.post.body}` : ""}`} style={{ gap: 6 }}>
+          <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>UG moderators · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
+          <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{text}</Text>
+          {message ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, fontStyle: "italic" }}>"{message}"</Text> : null}
+          {n.post ? <Text numberOfLines={3} style={{ color: t.muted, fontSize: 14, lineHeight: 20, borderLeftWidth: 3, borderLeftColor: t.line, paddingLeft: 10 }}>{n.post.body}</Text> : null}
+        </View>
+        {appealStatus ? <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>{appealStatus}</Text> : null}
+        {!isResult && m.canAppeal ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 2 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Appeal this decision. You can appeal until ${dayMonth(m.appealUntil)}`}
+              onPress={() => router.push({ pathname: "/appeal", params: { actionId: m.actionId, summary: decisionText(m, !!n.post) } })}
+              style={({ pressed }) => ({ paddingHorizontal: 14, minHeight: 34, justifyContent: "center", borderRadius: 17, borderWidth: 1, borderColor: t.inputBorder, backgroundColor: pressed ? t.surface : t.bg })}
+            >
+              <Text style={{ color: t.ink, fontSize: 14, fontWeight: font.heavy }}>Appeal</Text>
+            </Pressable>
+            <Text style={{ color: t.muted, fontSize: 13 }}>Until {dayMonth(m.appealUntil)}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
   );
 }

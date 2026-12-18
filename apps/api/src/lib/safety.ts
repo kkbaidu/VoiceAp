@@ -63,7 +63,7 @@ export async function requireCanAct(sql: Sql, userId: string, communityId: strin
   const [s] = await sql<{ ends_at: Date | null }[]>`
     SELECT ends_at FROM sanctions
     WHERE user_id = ${userId} AND (community_id = ${communityId} OR community_id IS NULL)
-      AND kind = 'suspension' AND starts_at <= ${now} AND (ends_at IS NULL OR ends_at > ${now})
+      AND kind = 'suspension' AND revoked_at IS NULL AND starts_at <= ${now} AND (ends_at IS NULL OR ends_at > ${now})
     ORDER BY ends_at DESC NULLS FIRST LIMIT 1`;
   if (s) {
     throw new ApiError(403, "suspended", s.ends_at

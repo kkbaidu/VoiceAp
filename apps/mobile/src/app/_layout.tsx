@@ -13,6 +13,8 @@ export default function RootLayout() {
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Screen name="compose" options={{ presentation: "modal" }} />
           <Stack.Screen name="report" options={{ presentation: "modal" }} />
+          <Stack.Screen name="appeal" options={{ presentation: "modal" }} />
+          <Stack.Screen name="edit-profile" options={{ presentation: "modal" }} />
         </Stack>
       </AuthProvider>
     </SafeAreaProvider>

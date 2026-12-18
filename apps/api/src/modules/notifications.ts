@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { APPEAL_WINDOW_DAYS } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { parse } from "../lib/validate.js";
 import { notBlocked, notMutedAuthor } from "../lib/safety.js";
@@ -16,7 +17,7 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   const shown = (userId: string) => sql`
     n.recipient_id = ${userId}
     AND (n.actor_id IS NULL OR (${notBlocked(sql, userId, sql`n.actor_id`)} AND ${notMutedAuthor(sql, userId, ctx.now(), sql`n.actor_id`)}))
-    AND (n.type = 'moderation' OR n.post_id IS NULL OR EXISTS (
+    AND (n.type IN ('moderation','appeal') OR n.post_id IS NULL OR EXISTS (
           SELECT 1 FROM posts p JOIN memberships m ON m.community_id = p.community_id
           WHERE p.id = n.post_id AND p.deleted_at IS NULL AND p.moderation_state = 'visible'
             AND m.user_id = ${userId} AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ${ctx.now()})))`;
@@ -30,15 +31,20 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
                   ELSE json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url) END AS actor,
              CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', left(p.body, 140), 'replyToId', p.reply_to_id) END AS post,
              CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object(
-               'action', a.action, 'message', a.user_message,
+               'actionId', a.id, 'action', a.action, 'message', a.user_message,
                'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
-               'endsAt', (SELECT s.ends_at FROM sanctions s WHERE s.action_id = a.id AND s.kind = 'suspension' LIMIT 1)) END AS moderation,
+               'endsAt', (SELECT s.ends_at FROM sanctions s WHERE s.action_id = a.id AND s.kind = 'suspension' LIMIT 1),
+               'appealUntil', a.created_at + make_interval(days => ${APPEAL_WINDOW_DAYS}),
+               'canAppeal', ap.id IS NULL AND a.created_at + make_interval(days => ${APPEAL_WINDOW_DAYS}) > ${ctx.now()},
+               'appeal', CASE WHEN ap.id IS NULL THEN NULL ELSE json_build_object(
+                           'id', ap.id, 'status', ap.status, 'message', ap.user_message, 'decidedAt', ap.decided_at) END) END AS moderation,
              c.slug AS "communitySlug"
       FROM notifications n
       LEFT JOIN profiles pr ON pr.user_id = n.actor_id
       LEFT JOIN posts p ON p.id = n.post_id
       LEFT JOIN moderation_actions a ON a.id = n.action_id
       LEFT JOIN community_rules r ON r.id = a.rule_id
+      LEFT JOIN appeals ap ON ap.action_id = a.id
       LEFT JOIN communities c ON c.id = n.community_id
       WHERE ${shown(userId)}
         AND (n.actor_id IS NULL OR EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active'))

@@ -21,11 +21,13 @@ export const passwordSchema = z
   .min(10, "Passwords need at least 10 characters")
   .max(200, "Passwords can be at most 200 characters");
 
+const displayNameSchema = z.string().trim().min(1, "Enter your name").max(50, "Names can be at most 50 characters");
+
 export const signupSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   handle: handleSchema,
-  displayName: z.string().trim().min(1, "Enter your name").max(50, "Names can be at most 50 characters"),
+  displayName: displayNameSchema,
 });
 export type SignupInput = z.infer<typeof signupSchema>;
 
@@ -176,3 +178,34 @@ export const modActionSchema = z
   })
   .refine((a) => a.action === "no_action" || a.rule !== undefined, { message: "Choose the rule that was broken", path: ["rule"] })
   .refine((a) => a.action !== "suspend" || a.suspensionHours !== undefined, { message: "Choose how long", path: ["suspensionHours"] });
+
+
+/** Days after a decision during which the person can appeal it. */
+export const APPEAL_WINDOW_DAYS = 30;
+
+export const appealSchema = z.object({
+  actionId: z.uuid("Not a valid id"),
+  statement: z.string().trim().min(10, "Tell the moderators a bit more (at least 10 characters)").max(1000, "Keep it under 1,000 characters"),
+});
+
+export const appealDecisionSchema = z.object({
+  decision: z.enum(["upheld", "overturned"], "Choose whether to keep or overturn the decision"),
+  userMessage: z.string().trim().max(500).optional(),
+  note: z.string().trim().max(1000).optional(),
+});
+
+// ── Profiles ────────────────────────────────────────────────────────────────
+export const BIO_MAX_LENGTH = 160;
+
+/** Empty strings clear optional fields. */
+const optionalText = (max: number, label: string) =>
+  z.string().trim().max(max, `${label} can be at most ${max} characters`).transform((v) => (v === "" ? null : v)).nullable().optional();
+
+export const updateProfileSchema = z.object({
+  displayName: displayNameSchema.optional(),
+  bio: z.string().trim().max(BIO_MAX_LENGTH, `Bios can be at most ${BIO_MAX_LENGTH} characters`).optional(),
+  programme: optionalText(60, "Programme"),
+  hall: optionalText(40, "Hall"),
+  year: z.number().int().min(1, "Choose a year from 1 to 8").max(8, "Choose a year from 1 to 8").nullable().optional(),
+});
+export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

@@ -3,25 +3,34 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } fr
 import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { ACTION_LABEL, priority, reasonLabel, type CaseSummary } from "../../lib/moderation";
+import { ACTION_LABEL, priority, reasonLabel, type AppealSummary, type CaseSummary } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader } from "../../components/ListRow";
 import { BackButton, Screen } from "../../components/ui";
 
-/** The moderation queue: most severe first, then oldest (docs/08 §2). */
+type Tab = "open" | "appeals" | "resolved";
+const TAB_LABEL: Record<Tab, string> = { open: "To review", appeals: "Appeals", resolved: "Resolved" };
+
+/** The moderation queue: most severe first, then oldest (docs/08 §2). Appeals, oldest first, in their own tab. */
 function Queue() {
   const t = useTheme();
-  const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [status, setStatus] = useState<Tab>("open");
   const [cases, setCases] = useState<CaseSummary[] | null>(null);
+  const [appeals, setAppeals] = useState<AppealSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async (s = status) => {
     setError(null);
     try {
-      const r = await api<{ data: CaseSummary[] }>("GET", `/communities/ug/mod/cases?status=${s}`);
-      setCases(r.data);
+      if (s === "appeals") {
+        const r = await api<{ data: AppealSummary[] }>("GET", "/communities/ug/mod/appeals");
+        setAppeals(r.data);
+      } else {
+        const r = await api<{ data: CaseSummary[] }>("GET", `/communities/ug/mod/cases?status=${s}`);
+        setCases(r.data);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't load the queue.");
     }
@@ -32,17 +41,46 @@ function Queue() {
     <Screen edges={["top"]}>
       <PageHeader title="Moderation" back={<BackButton />} />
       <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.line }}>
-        {(["open", "resolved"] as const).map((s) => {
+        {(["open", "appeals", "resolved"] as const).map((s) => {
           const on = s === status;
           return (
-            <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setStatus(s); setCases(null); load(s); }}
+            <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setStatus(s); setCases(null); setAppeals(null); load(s); }}
               style={{ flex: 1, alignItems: "center", paddingVertical: 14 }}>
-              <Text style={{ color: on ? t.ink : t.muted, fontSize: 15, fontWeight: on ? font.heavy : font.semibold }}>{s === "open" ? "To review" : "Resolved"}</Text>
+              <Text style={{ color: on ? t.ink : t.muted, fontSize: 15, fontWeight: on ? font.heavy : font.semibold }}>{TAB_LABEL[s]}</Text>
               {on ? <View style={{ position: "absolute", bottom: 0, width: 56, height: 4, borderRadius: 2, backgroundColor: t.primary }} /> : null}
             </Pressable>
           );
         })}
       </View>
+      {status === "appeals" ? (
+        <FlatList
+          data={appeals ?? []}
+          keyExtractor={(a) => a.id}
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor={t.primary} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+          ListEmptyComponent={
+            appeals === null && !error ? <ActivityIndicator style={{ marginTop: 40 }} color={t.primary} />
+            : <Text style={{ color: t.muted, fontSize: 15, textAlign: "center", padding: 32 }}>{error ?? "No appeals waiting."}</Text>
+          }
+          renderItem={({ item: a }) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Appeal from @${a.appellant.handle} against: ${ACTION_LABEL[a.decision.action]}. ${a.decision.byYou ? "You made this decision. " : ""}${a.statement}`}
+              onPress={() => router.push(`/mod/appeal/${a.id}`)}
+              style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: t.surface }}>
+                  <Text style={{ color: t.muted, fontSize: 12, fontWeight: font.heavy }}>{ACTION_LABEL[a.decision.action]}{a.decision.rule ? ` · rule ${a.decision.rule.position}` : ""}</Text>
+                </View>
+                {a.decision.byYou ? <Text style={{ color: t.muted, fontSize: 12 }}>Your decision</Text> : null}
+                <Text style={{ color: t.muted, fontSize: 13, marginLeft: "auto" }}>{timeAgo(a.createdAt)}</Text>
+              </View>
+              <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>{a.appellant.displayName} @{a.appellant.handle}</Text>
+              <Text numberOfLines={2} style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{a.statement}</Text>
+            </Pressable>
+          )}
+        />
+      ) : (
       <FlatList
         data={cases ?? []}
         keyExtractor={(c) => c.id}
@@ -80,6 +118,7 @@ function Queue() {
           );
         }}
       />
+      )}
     </Screen>
   );
 }

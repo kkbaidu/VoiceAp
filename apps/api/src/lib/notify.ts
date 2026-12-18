@@ -22,6 +22,13 @@ export async function notify(sql: Queryable, n: NotifyInput): Promise<void> {
     ON CONFLICT DO NOTHING`;
 }
 
+/** Tell someone their appeal was decided. The notice links to the original decision. */
+export async function notifyAppeal(sql: Queryable, n: { recipientId: string; communityId: string; actionId: string; now: Date }) {
+  await sql`
+    INSERT INTO notifications (id, recipient_id, actor_id, community_id, post_id, type, action_id, created_at)
+    VALUES (${newId()}, ${n.recipientId}, NULL, ${n.communityId}, NULL, 'appeal', ${n.actionId}, ${n.now})`;
+}
+
 /** Tell someone about a moderation decision on their voice or account. No actor: moderators stay anonymous. */
 export async function notifyModeration(sql: Queryable, n: { recipientId: string; communityId: string; postId: string | null; actionId: string; now: Date }) {
   await sql`

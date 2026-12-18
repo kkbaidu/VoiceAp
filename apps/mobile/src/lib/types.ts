@@ -34,6 +34,9 @@ export interface Me {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  programme: string | null;
+  hall: string | null;
+  year: number | null;
   followerCount: number;
   followingCount: number;
 }
@@ -55,6 +58,9 @@ export interface Profile {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  programme: string | null;
+  hall: string | null;
+  year: number | null;
   followerCount: number;
   followingCount: number;
   followedByViewer: boolean;
@@ -69,4 +75,9 @@ export interface PersonLite {
   handle: string;
   displayName: string;
   avatarUrl: string | null;
+}
+
+/** "Computer Science · Commonwealth Hall · Level 300". Years show as UG levels. */
+export function campusLine(p: { programme: string | null; hall: string | null; year: number | null }): string {
+  return [p.programme, p.hall, p.year ? `Level ${p.year * 100}` : null].filter(Boolean).join(" · ");
 }

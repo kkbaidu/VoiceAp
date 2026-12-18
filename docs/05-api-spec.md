@@ -45,7 +45,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.3 Profiles & graph
 | Method | Path | Description |
 |--------|------|-------------|
-| GET / PATCH | `/me/profile` | Read / update own profile |
+| GET / PATCH | `/me/profile` | Read / update own profile. **Built:** `PATCH /me/profile` takes `{ displayName?, bio? (≤160), programme?, hall?, year? (1–8) }`; `""` or `null` clears an optional field; the handle can't change. `GET /me` and `GET /users/{handle}` return `programme`, `hall`, `year` |
 | GET | `/users/{handle}` | Public profile (shows affiliation badges for shared communities only) |
 | GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`). **Built:** all of the person's visible voices, no `tab` yet; viewer must be a member |
 | POST / DELETE | `/users/{id}/follow` | Follow / unfollow |
@@ -108,7 +108,10 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | GET | `/mod/cases/{id}` | Case detail: content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
 | POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168 }`. A rule is required except for `no_action`. The author gets a `moderation` notification. **Built** | Moderators |
 | GET / POST | `/communities/{slug}/mod/members/{user}` | Member lookup, sanctions | Moderators |
-| POST | `/appeals` | Appeal an action | Affected user |
+| POST | `/appeals` | `{ actionId, statement (10–1000) }`. Once per decision, within 30 days; banned people can still appeal. Moderation notices carry `actionId`, `canAppeal`, `appealUntil` and `appeal { status, message }`. **Built** | Affected user |
+| GET | `/communities/{slug}/mod/appeals?status=open\|decided` | Appeals, oldest first. Never lists your own. **Built** | Moderators |
+| GET | `/mod/appeals/{id}` | Appeal with the original decision and voice; `canDecide` is false for the moderator who decided. **Built** | Moderators |
+| POST | `/mod/appeals/{id}/decision` | `{ decision: upheld\|overturned, userMessage?, note? }`. Must be a different moderator. Overturning restores the voice and cancels the strike, suspension or ban (`sanctions.revoked_at`); the person gets an `appeal` notification. **Built** | Moderators |
 | GET / PATCH | `/communities/{slug}/settings` | Verifiers, rules, theme | Community admins |
 
 ### 2.10 Account & privacy

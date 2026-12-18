@@ -23,7 +23,7 @@ export interface CaseDetail extends CaseSummary {
   actions: { action: ModAction; rule: number | null; note: string | null; userMessage: string | null; createdAt: string }[];
   history: {
     voices: number; memberSince: string | null; status: string | null; activeStrikes: number; suspendedUntil: string | null;
-    pastDecisions: { action: ModAction; rule: number | null; createdAt: string }[];
+    pastDecisions: { action: ModAction; rule: number | null; createdAt: string; overturned: boolean }[];
   };
   rules: { position: number; title: string }[];
 }
@@ -43,4 +43,62 @@ export function priority(severity: number): { label: string; urgent: boolean } {
   if (severity >= 5) return { label: "Urgent", urgent: true };
   if (severity >= 3) return { label: "Priority", urgent: false };
   return { label: "Standard", urgent: false };
+}
+
+// ── Notices and appeals ─────────────────────────────────────────────────────
+
+/** A decision as its author sees it in Notifications. */
+export interface Decision {
+  actionId: string;
+  action: Exclude<ModAction, "no_action">;
+  message: string | null;
+  rule: { position: number; title: string } | null;
+  endsAt: string | null;
+  appealUntil: string;
+  canAppeal: boolean;
+  appeal: { id: string; status: "open" | "upheld" | "overturned"; message: string | null; decidedAt: string | null } | null;
+}
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+/** What a moderation notice says: what happened, and which rule (docs/08 §1.2). */
+export function decisionText(m: Decision, aboutPost: boolean): string {
+  const rule = m.rule ? ` for breaking rule ${m.rule.position}, "${m.rule.title}"` : "";
+  const removed = aboutPost ? " Your voice was removed." : "";
+  switch (m.action) {
+    case "remove": return `A UG moderator removed your voice${rule}.`;
+    case "warn": return `You got a warning${rule}.${removed} Repeated breaks can lead to a suspension.`;
+    case "suspend": return `You were suspended from posting, replying and liking${m.endsAt ? ` until ${when(m.endsAt)}` : ""}${rule}.${removed}`;
+    case "ban": return `You were banned from VoiceAp UG${rule}.`;
+  }
+}
+
+/** What an appeal result notice says. */
+export function appealResultText(m: Decision): string {
+  if (m.appeal?.status !== "overturned") return "A different UG moderator reviewed your appeal and kept the decision.";
+  const undone: Record<Decision["action"], string> = {
+    remove: "Your voice is back.",
+    warn: "The warning no longer counts against you, and your voice is back.",
+    suspend: "Your suspension is lifted.",
+    ban: "Your ban is lifted. Welcome back.",
+  };
+  return `Your appeal was accepted and the decision was overturned. ${undone[m.action]}`;
+}
+
+export const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/** An appeal as moderators see it. */
+export interface AppealSummary {
+  id: string;
+  status: "open" | "upheld" | "overturned";
+  statement: string;
+  createdAt: string;
+  decidedAt: string | null;
+  userMessage: string | null;
+  note: string | null;
+  appellant: { id: string; handle: string; displayName: string };
+  decision: { id: string; action: ModAction; note: string | null; userMessage: string | null; createdAt: string; rule: { position: number; title: string } | null; byYou: boolean };
+  target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; state: string } | null };
+  canDecide: boolean;
 }

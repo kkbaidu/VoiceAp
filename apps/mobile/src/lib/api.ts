@@ -71,7 +71,7 @@ async function refresh(): Promise<boolean> {
   return refreshing;
 }
 
-type Method = "GET" | "POST" | "DELETE";
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
 export async function api<T = unknown>(method: Method, path: string, body?: unknown, retry = true): Promise<T> {
   let res: Response;

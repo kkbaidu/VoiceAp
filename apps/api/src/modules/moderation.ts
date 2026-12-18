@@ -142,12 +142,14 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
           'memberSince', (SELECT verified_at FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
           'status', (SELECT status FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
           'activeStrikes', (SELECT count(*)::int FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
-                              AND kind IN ('warning','suspension') AND starts_at > ${strikeSince}),
+                              AND kind IN ('warning','suspension') AND revoked_at IS NULL AND starts_at > ${strikeSince}),
           'suspendedUntil', (SELECT max(ends_at) FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
-                              AND kind = 'suspension' AND ends_at > ${now}),
-          'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at) ORDER BY a.created_at DESC), '[]')
+                              AND kind = 'suspension' AND revoked_at IS NULL AND ends_at > ${now}),
+          'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at,
+                                                                         'overturned', ap.status = 'overturned') ORDER BY a.created_at DESC), '[]')
                               FROM moderation_actions a JOIN moderation_cases oc ON oc.id = a.case_id
                               LEFT JOIN community_rules ru ON ru.id = a.rule_id
+                              LEFT JOIN appeals ap ON ap.action_id = a.id
                               WHERE oc.target_user_id = mc.target_user_id AND oc.community_id = mc.community_id
                                 AND oc.id <> mc.id AND a.action <> 'no_action')
         ) AS history,

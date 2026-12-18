@@ -34,7 +34,7 @@ The first launch is **VoiceAp UG**, for the University of Ghana. Members join by
 
 ## Status
 
-**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds, notifications, hashtag feeds, UG trends, and safety: report, block, mute, muted words, rate limits and a moderation queue (57 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post, reply, like, follow, tap hashtags, report, block and mute; moderators review reports in the app. Light and dark mode.
+**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds, notifications, hashtag feeds, UG trends, and safety: report, block, mute, muted words, rate limits, a moderation queue and appeals (62 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post, reply, like, follow, tap hashtags, report, block and mute, edit their profile, and appeal moderator decisions; moderators review reports and appeals in the app. Light and dark mode.
 
 ## Running the code
 

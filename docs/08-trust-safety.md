@@ -72,7 +72,8 @@ If a post signals self-harm risk: show the poster supportive resources (UG Couns
 - **Moderator queue** is in the app for now (Settings → Moderation queue, only for moderators), not a separate web console. Decisions: clear, remove, warn, suspend (24 h / 3 days / 7 days), ban. Each needs a rule; the author gets a notice with the rule and an optional message; moderators and reporters stay anonymous; every decision is in `audit_log`.
 - **Rate limits:** new members 20 voices a day in their first week (300 after), 50 follows an hour, 20 reports an hour.
 - **Making moderators:** `pnpm mod:role <handle> moderator` (audit-logged).
-- **Not built yet, needed before the pilot:** appeals (each notice must say how to appeal), text/image classifiers and keyword lists, CSAM hash-matching, self-harm resources (the report screen shows 112 as a placeholder: verify numbers and add UG Counselling contacts), a strike ladder that escalates automatically, and a web console for moderators at a desk.
+- **Appeals:** every notice has an Appeal button for 30 days. One appeal per decision. A different moderator reviews it (never the one who decided, never your own); moderators see the appeal in Settings → Moderation queue → Appeals. Overturning restores the voice and cancels the strike, suspension or ban; the record stays, marked overturned. The person gets a notice with the result. Platform-admin review of severity-5 appeals is not separate yet.
+- **Not built yet, needed before the pilot:** text/image classifiers and keyword lists, CSAM hash-matching, self-harm resources (the report screen shows 112 as a placeholder: verify numbers and add UG Counselling contacts), a strike ladder that escalates automatically, and a web console for moderators at a desk.
 
 ## 3. Legal considerations (Ghana) — get a lawyer to confirm
 

@@ -4,7 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useFeed } from "../lib/useFeed";
-import type { Profile } from "../lib/types";
+import { campusLine, type Profile } from "../lib/types";
 import { font, useTheme } from "../lib/theme";
 import { FeedList } from "./FeedList";
 import { Icon } from "./Icon";
@@ -66,7 +66,17 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
             <Avatar name={p.displayName} seed={p.id} size={72} />
           </View>
           {isMe ? (
-            <Button compact title="Settings" variant="outline" onPress={() => router.push("/settings")} />
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Settings"
+                onPress={() => router.push("/settings")}
+                style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: t.inputBorder, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+              >
+                <Icon name="gear" size={18} color={t.ink} />
+              </Pressable>
+              <Button compact title="Edit profile" variant="outline" onPress={() => router.push("/edit-profile")} />
+            </View>
           ) : (
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
               <Pressable
@@ -91,6 +101,7 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
         </View>
         <Text style={{ color: t.muted, fontSize: 15, marginTop: 2 }}>@{p.handle}</Text>
         {p.bio ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, marginTop: 12 }}>{p.bio}</Text> : null}
+        {campusLine(p) ? <Text style={{ color: t.muted, fontSize: 14, marginTop: 8 }}>{campusLine(p)}</Text> : null}
         {ugBadge ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 }}>
             <Icon name="check" size={15} color={t.gold} />
