@@ -3,6 +3,9 @@
  * Keep validation rules here so every app enforces the same limits.
  */
 import { z } from "zod";
+import { MOD_ACTIONS, REPORT_REASONS, SCREEN_REASONS, type ReportReason, type ScreenReason } from "./moderation.ts";
+
+export * from "./moderation.ts";
 
 export const POST_MAX_LENGTH = 280;
 export const OTP_LENGTH = 6;
@@ -244,36 +247,7 @@ export function splitHashtags(text: string): { text: string; tag?: string }[] {
 
 // ── Safety (docs/08) ────────────────────────────────────────────────────────
 
-/**
- * Report reasons in the order people see them. Severity sets queue priority (docs/08 §2):
- * 5 hides the voice at once until a moderator reviews it; 3–4 are priority (target < 1 h); 1–2 standard (< 24 h).
- */
-export const REPORT_REASONS = [
-  { id: "harassment", label: "Harassment or bullying", hint: "Attacking, insulting or targeting someone", severity: 3 },
-  { id: "hate", label: "Hate", hint: "Attacks on ethnicity, religion, gender, disability or origin", severity: 4 },
-  { id: "threat", label: "Threat of violence", hint: "Threatening to hurt someone or a group", severity: 5 },
-  { id: "self_harm", label: "Suicide or self-harm", hint: "Someone may be at risk", severity: 5 },
-  { id: "child_safety", label: "Child sexual content", hint: "Sexual content involving anyone under 18", severity: 5 },
-  { id: "sexual", label: "Sexual content", hint: "Nudity or sexual content", severity: 4 },
-  { id: "privacy", label: "Private information", hint: "Phone numbers, addresses, private chats or photos shared without consent", severity: 4 },
-  { id: "impersonation", label: "Pretending to be someone", hint: "A fake account of a person, office or organisation", severity: 2 },
-  { id: "academic_fraud", label: "Exam leak or cheating", hint: "Leaked papers, cheating services or fake results", severity: 2 },
-  { id: "misinformation", label: "False or misleading", hint: "Fake official notices or false claims", severity: 2 },
-  { id: "spam", label: "Spam or scam", hint: "Ads, scams, repeated posts", severity: 1 },
-  { id: "other", label: "Something else", hint: "Breaks a community rule in another way", severity: 1 },
-] as const;
-export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
 const reasonIds = REPORT_REASONS.map((r) => r.id) as [ReportReason, ...ReportReason[]];
-
-/**
- * What the automatic check of new voices looks for. Severity only sets the place in the queue; nothing is hidden.
- * A threat ranks below a reported one, because words alone are often a joke.
- */
-export const SCREEN_REASONS = [
-  { id: "threat", severity: 4 }, { id: "hate", severity: 4 }, { id: "harassment", severity: 3 }, { id: "sexual", severity: 3 },
-  { id: "child_safety", severity: 5 }, { id: "self_harm", severity: 5 }, { id: "academic_fraud", severity: 2 }, { id: "spam", severity: 1 }, { id: "other", severity: 1 },
-] as const satisfies readonly { id: ReportReason; severity: number }[];
-export type ScreenReason = (typeof SCREEN_REASONS)[number]["id"];
 
 /** A word moderators want to be told about. */
 export const screenTermSchema = z.object({
@@ -297,10 +271,6 @@ export const mutedWordSchema = z.object({
   days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
 });
 
-export const MOD_ACTIONS = ["no_action", "remove", "warn", "suspend", "ban"] as const;
-export type ModAction = (typeof MOD_ACTIONS)[number];
-export const SUSPENSION_HOURS = [24, 72, 168] as const;
-
 /**
  * A moderator's decision on a case. On a post case, warn/suspend/ban also remove the voice.
  * On an account case, "remove" takes down the photos in `removePhotos`, and the others may do so too.
@@ -320,33 +290,6 @@ export const modActionSchema = z
   .refine((a) => a.action === "no_action" || a.rule !== undefined, { message: "Choose the rule that was broken", path: ["rule"] })
   .refine((a) => a.action !== "suspend" || a.suspensionHours !== undefined, { message: "Choose how long", path: ["suspensionHours"] });
 
-
-// ── Strike ladder (docs/08 §1.2) ────────────────────────────────────────────
-export interface Ladder {
-  /** Active strikes they already had when they posted the voice. */
-  strikes: number;
-  /** Active strikes given since, which don't count here: they hadn't been warned yet. */
-  laterStrikes: number;
-  /** Someone may be at risk, so no penalty is suggested. */
-  helpFirst: boolean;
-  /** Already banned, so there's no next step. */
-  banned: boolean;
-}
-export type PenaltyStep = { action: "warn" | "ban"; hours?: undefined } | { action: "suspend"; hours: (typeof SUSPENSION_HOURS)[number] };
-const LADDER: PenaltyStep[] = [{ action: "warn" }, { action: "suspend", hours: 24 }, { action: "suspend", hours: 72 }, { action: "suspend", hours: 168 }, { action: "ban" }];
-
-/** The next step for someone who broke a rule, or null when none should be suggested. Moderators decide. */
-export function suggestedStep(l: Ladder, banAtOnce: boolean): PenaltyStep | null {
-  if (l.helpFirst || l.banned) return null;
-  return banAtOnce ? LADDER.at(-1)! : LADDER[Math.min(l.strikes, LADDER.length - 1)]!;
-}
-
-/** Whether a decision differs from the suggestion, so the moderator must say why. Clearing a case never does. */
-export function departsFromLadder(d: { action: ModAction; suspensionHours?: number }, step: PenaltyStep | null): boolean {
-  if (!step || d.action === "no_action") return false;
-  if (d.action === "remove") return step.action !== "warn"; // a first mistake can be removed without a strike
-  return d.action !== step.action || d.suspensionHours !== step.hours;
-}
 
 /** Days after a decision during which the person can appeal it. */
 export const APPEAL_WINDOW_DAYS = 30;

@@ -136,6 +136,14 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | POST | `/mod/appeals/{id}/decision` | `{ decision: upheld\|overturned, userMessage?, note? }`. Must be a different moderator. Overturning restores the voice or removed profile photos and cancels the strike, suspension or ban (`sanctions.revoked_at`); the person gets an `appeal` notification. **Built** | Moderators |
 | GET / PATCH | `/communities/{slug}/settings` | Verifiers, rules, theme | Community admins |
 
+**Web page for moderators** ([ADR-0019](adr/0019-web-page-for-moderators.md)), outside `/v1`. Every request sends `x-voiceap-web: 1`; its cookie works only on the moderator endpoints above.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/moderate` | The page. **Built** |
+| POST | `/moderate/session` | `{ email, password }` → sets the cookie and returns `{ handle, displayName, communities, expiresAt }`. `403` for anyone who isn't a moderator. Counts towards the limit on wrong passwords. **Built** |
+| GET / DELETE | `/moderate/session` | Who is signed in / sign out. **Built** |
+
 ### 2.10 Account & privacy
 | Method | Path | Description |
 |--------|------|-------------|

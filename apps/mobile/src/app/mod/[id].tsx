@@ -1,10 +1,9 @@
 import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { MOD_ACTIONS, SUSPENSION_HOURS, departsFromLadder, modActionSchema, suggestedStep, type ModAction } from "@voiceap/shared";
+import { SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shared";
 import { api, ApiError } from "../../lib/api";
-import { timeAgo } from "../../lib/auth";
-import { HOURS_LABEL, actionLabel, lookingLabel, photoNames, priority, reasonLabel, reportsLabel, stepLabel, stepReason, type CaseDetail } from "../../lib/moderation";
+import { HOURS_LABEL, actionLabel, agoText, choiceLabel, choicesFor, confirmDecision, decisionInput, decisionProblem, lookingLabel, postStateLabel, priority, reasonLabel, reportsLabel, stepLabel, stepReason, suggestionFor, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
@@ -12,14 +11,6 @@ import { LinkCard } from "../../components/LinkCard";
 import { Photos } from "../../components/Photos";
 import { ProfilePhotos } from "../../components/ProfilePhotos";
 import { Avatar, BackButton, Button, ErrorBox, Field, Loading, Note, Screen } from "../../components/ui";
-
-const CHOICE_LABEL: Record<ModAction, string> = {
-  no_action: "Clear: no rule broken",
-  remove: "Remove the voice",
-  warn: "Warn (strike)",
-  suspend: "Suspend posting",
-  ban: "Ban from UG",
-};
 
 function Chip({ label, on, onPress, danger, checkbox }: { label: string; on: boolean; onPress: () => void; danger?: boolean; checkbox?: boolean }) {
   const t = useTheme();
@@ -61,27 +52,17 @@ function CaseScreen() {
 
   const isPost = c.target.type === "post";
   const { photos } = c.target;
-  const choices = MOD_ACTIONS.filter((a) => isPost || a !== "remove" || photos.length > 0);
-  const choiceLabel = (a: ModAction) => (a === "remove" && !isPost ? "Remove photos only" : CHOICE_LABEL[a]);
-  const chosen = action && action !== "no_action" ? photos.filter((p) => removePhotos.includes(p.id)) : [];
   const pr = priority(c.severity);
   const h = c.history;
-  const banRule = c.rules.find((r) => r.position === rule && r.banAtOnce);
-  const step = suggestedStep(c.ladder, !!banRule);
-  const departs = action !== null && departsFromLadder({ action, suspensionHours: hours }, step);
+  const draft = { action, rule, hours, removePhotos, userMessage, note };
+  const { banRule, step, departs } = suggestionFor(c, draft);
 
   function submit() {
-    if (!isPost && action === "remove" && !chosen.length) { setError("Choose which photo to remove"); return; }
-    if (action === "suspend" && !hours) { setError("Choose how long"); return; }
-    if (departs && !note.trim()) { setError("Say why you're not using the suggested step"); return; }
-    const input = { action, rule: action === "no_action" ? undefined : rule, suspensionHours: action === "suspend" ? hours : undefined,
-                    userMessage: userMessage.trim() || undefined, note: note.trim() || undefined, removePhotos: chosen.map((p) => p.id) };
-    const parsed = modActionSchema.safeParse(input);
+    const problem = decisionProblem(c!, draft);
+    if (problem) { setError(problem); return; }
+    const parsed = modActionSchema.safeParse(decisionInput(c!, draft));
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Check the form"); return; }
-    const what = action === "no_action" ? (c!.autoHidden ? "clear this case and show the voice again" : "clear this case")
-      : !isPost && action === "remove" ? `remove their ${photoNames(chosen.map((p) => p.purpose))}`
-      : `${CHOICE_LABEL[action!].toLowerCase()}${isPost && action !== "remove" ? " and remove the voice" : ""}${chosen.length ? ` and remove their ${photoNames(chosen.map((p) => p.purpose))}` : ""}`;
-    Alert.alert("Confirm decision", `You're about to ${what}. @${c!.target.user.handle} will ${action === "no_action" ? "not be told" : "get a notice with the rule"}.`, [
+    Alert.alert("Confirm decision", confirmDecision(c!, draft), [
       { text: "Cancel", style: "cancel" },
       { text: "Confirm", style: action === "no_action" ? "default" : "destructive", onPress: async () => {
         setBusy(true);
@@ -104,7 +85,7 @@ function CaseScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={{ padding: 16, gap: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
           <Text style={{ color: pr.urgent ? t.danger : t.muted, fontSize: 13, fontWeight: font.heavy }}>
-            {pr.label.toUpperCase()} · {(c.reportCount ? reportsLabel(c.reportCount) : "Found automatically").toUpperCase()} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO{c.overdue ? " · OVERDUE" : ""}
+            {pr.label.toUpperCase()} · {(c.reportCount ? reportsLabel(c.reportCount) : "Found automatically").toUpperCase()} · OPENED {agoText(c.openedAt).toUpperCase()}{c.overdue ? " · OVERDUE" : ""}
           </Text>
           {c.looking.length ? <Note>{lookingLabel(c.looking)}. Check with them before you decide.</Note> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -120,7 +101,7 @@ function CaseScreen() {
               <Photos media={c.target.post.media} />
               <LinkCard link={c.target.post.link} />
               <Text style={{ color: t.muted, fontSize: 13 }}>
-                Posted {timeAgo(c.target.post.createdAt)} ago · {c.target.post.state === "hidden" ? "Hidden until reviewed" : c.target.post.state === "visible" ? "Visible to members" : `Voice ${c.target.post.state}`}
+                Posted {agoText(c.target.post.createdAt)} · {postStateLabel(c.target.post.state)}
               </Text>
             </View>
           ) : (
@@ -150,7 +131,7 @@ function CaseScreen() {
         {c.reportCount ? <SectionTitle>Reports</SectionTitle> : null}
         {c.reports.map((r, i) => (
           <View key={i} style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
-            <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.semibold }}>{reasonLabel(r.reason)} <Text style={{ color: t.muted, fontWeight: font.regular }}>· {timeAgo(r.createdAt)} ago</Text></Text>
+            <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.semibold }}>{reasonLabel(r.reason)} <Text style={{ color: t.muted, fontWeight: font.regular }}>· {agoText(r.createdAt)}</Text></Text>
             {r.details ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, marginTop: 4 }}>"{r.details}"</Text> : null}
           </View>
         ))}
@@ -161,7 +142,7 @@ function CaseScreen() {
           <Text style={{ color: t.ink, fontSize: 15 }}>{h.voices} voices · {h.activeStrikes} active {h.activeStrikes === 1 ? "strike" : "strikes"}{h.status && h.status !== "active" ? ` · ${h.status}` : ""}</Text>
           {h.suspendedUntil ? <Text style={{ color: t.danger, fontSize: 15 }}>Suspended until {new Date(h.suspendedUntil).toLocaleString()}</Text> : null}
           {h.pastDecisions.length ? h.pastDecisions.map((d, i) => (
-            <Text key={i} style={{ color: t.muted, fontSize: 14 }}>{actionLabel(d)}{d.rule ? ` · rule ${d.rule}` : ""} · {timeAgo(d.createdAt)} ago{d.overturned ? " · overturned on appeal" : ""}</Text>
+            <Text key={i} style={{ color: t.muted, fontSize: 14 }}>{actionLabel(d)}{d.rule ? ` · rule ${d.rule}` : ""} · {agoText(d.createdAt)}{d.overturned ? " · overturned on appeal" : ""}</Text>
           )) : <Text style={{ color: t.muted, fontSize: 14 }}>No earlier decisions.</Text>}
         </View>
 
@@ -189,7 +170,7 @@ function CaseScreen() {
               </View>
             ) : null}
             <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {choices.map((a) => <Chip key={a} label={choiceLabel(a)} on={a === action} danger={a === "ban"} onPress={() => { setAction(a); if (a === "suspend" && !hours && step?.action === "suspend") setHours(step.hours); setError(null); }} />)}
+              {choicesFor(c).map((a) => <Chip key={a} label={choiceLabel(c, a)} on={a === action} danger={a === "ban"} onPress={() => { setAction(a); if (a === "suspend" && !hours && step?.action === "suspend") setHours(step.hours); setError(null); }} />)}
             </View>
             {action && action !== "no_action" ? (
               <>

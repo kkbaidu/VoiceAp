@@ -27,7 +27,7 @@
 - [ ] Input validation with schemas (e.g. Zod) on every endpoint
 - [ ] Parameterised queries only (ORM), no string-built SQL
 - [ ] Output encoding; strict Content-Security-Policy on web
-- [ ] CSRF protection for cookie-based web sessions
+- [x] CSRF protection for cookie-based web sessions (`SameSite=Strict` plus a required header; the moderator page is the only one)
 - [x] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
 - [x] Link previews can't reach private networks: public addresses only, checked when connecting and after every redirect; standard ports, 8 s, size limits after unpacking. Pictures are copied and re-encoded, so seeing a voice never contacts the linked site
 - [x] Shared voices: only with the author's say, through an unguessable link; pages allow no scripts, stay out of search engines and aren't cached, so switching off works at once

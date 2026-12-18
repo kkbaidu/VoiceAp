@@ -23,6 +23,8 @@ import { exportRoutes } from "./modules/export.js";
 import { screeningRoutes } from "./modules/screening.js";
 import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
+import { moderateWeb } from "./modules/moderate-web.js";
+import { findWebSession, webToken } from "./lib/web-session.js";
 
 export interface Deps {
   config: Config;
@@ -44,9 +46,12 @@ export interface Ctx extends Required<Deps> {
   optionalUser(req: FastifyRequest): Promise<string | null>;
 }
 
+/** The only endpoints a web session works on. Everything else needs the app's own sign-in. */
+const WEB_ROUTES = /^\/v1\/(communities\/:slug\/)?mod\//;
+
 export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({
-    logger: process.env.NODE_ENV === "test" ? false : { redact: ["req.headers.authorization", "req.body.password", "req.body.code"] },
+    logger: process.env.NODE_ENV === "test" ? false : { redact: ["req.headers.authorization", "req.headers.cookie", "req.body.password", "req.body.code"] },
     bodyLimit: 64 * 1024,
     trustProxy: deps.config.TRUSTED_PROXIES ?? false,
   });
@@ -57,7 +62,12 @@ export function buildApp(deps: Deps): FastifyInstance {
     ...deps,
     async requireSession(req) {
       const header = req.headers.authorization;
-      if (!header) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+      if (!header) {
+        const token = WEB_ROUTES.test(req.routeOptions.url ?? "") ? webToken(deps.config, req) : null;
+        const session = token && await findWebSession(deps.sql, token, ctx.now());
+        if (!session) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+        return { userId: session.userId, sessionId: session.sessionId };
+      }
       const [scheme, token] = header.split(" ");
       if (scheme !== "Bearer" || !token) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
       try {
@@ -99,6 +109,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.get("/health", async () => ({ ok: true }));
 
   sharePages(app, ctx);
+  moderateWeb(app, ctx);
 
   app.register(async (v1) => {
     authRoutes(v1, ctx);

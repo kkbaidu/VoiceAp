@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/index.ts",
+    "dev": "tsx watch --include \"src/web/*\" --env-file=.env src/index.ts",
     "start": "tsx --env-file=.env src/index.ts",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
@@ -23,6 +23,7 @@
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
     "@voiceap/shared": "workspace:*",
+    "esbuild": "0.28.2",
     "fastify": "^5.12.10",
     "htmlparser2": "^12.0.0",
     "jose": "^6.3.1",

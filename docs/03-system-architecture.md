@@ -85,7 +85,7 @@ flowchart TB
 |-----------|-----------|----------------|
 | Mobile app | React Native + Expo (TypeScript) | Main product. Offline cache of the last feed, image compression before upload, push notifications. |
 | Web app | Next.js | Web version + server-rendered **share pages** for links pasted into WhatsApp (Open Graph previews). |
-| Moderation console | Next.js (role-gated routes) | Report queue, user lookup, actions log, community settings. |
+| Moderation console | Built as one page served by the API ([ADR-0019](adr/0019-web-page-for-moderators.md)); Next.js later if needed | Report queue, appeals, words to watch. User lookup, actions log and community settings aren't built yet. |
 | HTTP API | Node.js + Fastify (or NestJS) | All business logic, split into modules (below). Stateless; scale by adding instances. |
 | Realtime gateway | WebSocket/SSE (same process in MVP) | "New voices" pill, live notification badge. Optional in MVP; polling every 30 s is acceptable at first. |
 | Workers | BullMQ on Redis | Fan-out, notifications, push, email, image processing, trend computation, safety scans, scheduled re-verification. |

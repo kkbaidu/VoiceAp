@@ -105,11 +105,4 @@ export function nextStep(state: Pick<AuthState, "status" | "ug">): "/" | "/join/
   return "/home";
 }
 
-export function timeAgo(iso: string, now = Date.now()): string {
-  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  const d = new Date(iso);
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-}
+export { timeAgo } from "@voiceap/shared/moderation";

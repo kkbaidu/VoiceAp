@@ -4,9 +4,9 @@ import type { Ctx } from "../app.js";
 import { ApiError } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { hashPassword, newRefreshToken, sha256 } from "../lib/crypto.js";
-import { checkPassword } from "../lib/password-guard.js";
+import { findAccount, wrongPassword } from "../lib/sign-in.js";
 import { signAccessToken } from "../lib/tokens.js";
-import { erasedOn, reopenAccount } from "../lib/accounts.js";
+import { reopenAccount } from "../lib/accounts.js";
 import { longDate } from "./accounts.js";
 import { newId } from "../lib/ids.js";
 
@@ -45,21 +45,12 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.post("/auth/login", async (req) => {
     const input = parse(loginSchema, req.body);
-    const [user] = await sql<{ id: string; password_hash: string; status: string; deleted_at: Date | null }[]>`
-      SELECT id, password_hash, status, deleted_at FROM users WHERE login_email = ${input.email}`;
-    // Same message whether the email or the password is wrong.
-    const wrong = () => new ApiError(401, "invalid_credentials", "That email and password don't match.");
-    const known = user && user.status !== "suspended" ? user : undefined;
-    const ok = await checkPassword({ sql, secret: ctx.config.OTP_SECRET, now: ctx.now() },
-      { email: input.email, ip: req.ip, password: input.password, passwordHash: known?.password_hash ?? null });
-    if (!ok || !known) throw wrong();
-    if (known.status === "deleted") {
-      const until = erasedOn(known.deleted_at!);
-      if (until <= ctx.now()) throw wrong();
-      if (!input.restore) throw new ApiError(403, "account_deleted", `You deleted this account. It will be erased on ${longDate(until)}.`);
-      if (!(await sql.begin((tx) => reopenAccount(tx, known.id, ctx.now())))) throw wrong();
+    const account = await findAccount(ctx, { email: input.email, password: input.password, ip: req.ip });
+    if (account.deletedUntil) {
+      if (!input.restore) throw new ApiError(403, "account_deleted", `You deleted this account. It will be erased on ${longDate(account.deletedUntil)}.`);
+      if (!(await sql.begin((tx) => reopenAccount(tx, account.id, ctx.now())))) throw wrongPassword();
     }
-    const { sessionId: _, ...tokens } = await issueSession(known.id, req.headers["user-agent"]);
+    const { sessionId: _, ...tokens } = await issueSession(account.id, req.headers["user-agent"]);
     return { data: tokens };
   });
 
@@ -68,7 +59,7 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
     const { refreshToken } = parse(refreshSchema, req.body);
     const [session] = await sql<{ id: string; user_id: string }[]>`
       UPDATE sessions SET revoked_at = now()
-      WHERE refresh_token_hash = ${sha256(refreshToken)} AND revoked_at IS NULL AND expires_at > ${ctx.now()}
+      WHERE refresh_token_hash = ${sha256(refreshToken)} AND kind = 'app' AND revoked_at IS NULL AND expires_at > ${ctx.now()}
       RETURNING id, user_id`;
     if (!session) throw new ApiError(401, "unauthenticated", "Your session has expired. Sign in again.");
     const { sessionId, ...tokens } = await issueSession(session.user_id, req.headers["user-agent"]);

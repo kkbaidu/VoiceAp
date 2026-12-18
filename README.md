@@ -34,7 +34,7 @@ The first launch is **VoiceAp UG**, for the University of Ghana. Members join by
 
 ## Status
 
-**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds (a ranked For You, Latest and Following), notifications (in the app and as push), hashtag feeds, UG trends, and safety: report, block, mute, muted words, rate limits, a moderation queue and appeals, plus revoices, quotes, bookmarks, @mentions, search, photos, link previews, public links to single voices, password reset, account deletion, a limit on password guesses, data download, erasing deleted voices after 30 days, and an automatic check that points moderators to possibly harmful voices, alerts and reminds them about urgent ones, and a strike ladder that suggests fair penalties (247 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post with up to 4 photos or a link card, reply, like, revoice, quote, bookmark, @mention, follow, tap hashtags, search, share a voice by link (to WhatsApp, for example), report, block and mute, edit their profile with a photo and banner, appeal moderator decisions, reset a forgotten password, download their data, and delete their account (30 days to change their mind); moderators review reports, automatically found voices and appeals in the app, keep a list of words to watch, and can remove voices and profile photos. Light and dark mode.
+**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds (a ranked For You, Latest and Following), notifications (in the app and as push), hashtag feeds, UG trends, and safety: report, block, mute, muted words, rate limits, a moderation queue and appeals, plus revoices, quotes, bookmarks, @mentions, search, photos, link previews, public links to single voices, password reset, account deletion, a limit on password guesses, data download, erasing deleted voices after 30 days, and an automatic check that points moderators to possibly harmful voices, alerts and reminds them about urgent ones, and a strike ladder that suggests fair penalties (258 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post with up to 4 photos or a link card, reply, like, revoice, quote, bookmark, @mention, follow, tap hashtags, search, share a voice by link (to WhatsApp, for example), report, block and mute, edit their profile with a photo and banner, appeal moderator decisions, reset a forgotten password, download their data, and delete their account (30 days to change their mind); moderators review reports, automatically found voices and appeals in the app, keep a list of words to watch, and can remove voices and profile photos. They can do the same on a laptop at `/moderate`. Light and dark mode.
 
 ## Running the code
 
@@ -49,7 +49,7 @@ pnpm db:seed                     # adds the University of Ghana community
 pnpm dev                         # API on http://localhost:3100
 pnpm test                        # runs the API tests against the voiceap_test database
 pnpm mobile                      # in a second terminal: starts the app (press i for the iOS Simulator)
-pnpm mod:role <handle> moderator # lets a verified member review reports (Settings → Moderation queue)
+pnpm mod:role <handle> moderator # lets a verified member review reports (Settings → Moderation queue, or http://localhost:3100/moderate)
 ```
 
 The app runs in **Expo Go**. In the iOS Simulator it finds the API on `localhost`. On your own phone, install Expo Go, make sure the phone and computer are on the same Wi-Fi, and scan the QR code that `pnpm mobile` prints: the app reaches the API through your computer's network address. To point it at another server, set `EXPO_PUBLIC_API_URL`, e.g. `EXPO_PUBLIC_API_URL=https://staging.example.com/v1 pnpm mobile`.
@@ -60,7 +60,7 @@ In development, verification emails are not sent to real inboxes. Open **http://
 
 | Folder | What's in it |
 |--------|--------------|
-| `apps/api` | Fastify REST API (`/v1`); SQL migrations in `src/db/migrations` |
+| `apps/api` | Fastify REST API (`/v1`); SQL migrations in `src/db/migrations`; the web page for moderators in `src/web` |
 | `apps/mobile` | Expo (React Native) app; screens in `src/app`, one file per screen |
 | `packages/shared` | Input validation rules and types shared by the API and the apps |
 | `waitlist` | The waitlist page |

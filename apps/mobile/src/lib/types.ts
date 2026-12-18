@@ -1,3 +1,4 @@
+import type { PostLink, PostMedia } from "@voiceap/shared";
 import type { Affiliation } from "@voiceap/shared";
 
 export interface Author {
@@ -8,26 +9,7 @@ export interface Author {
   affiliation: Affiliation | null;
 }
 
-export interface PostMedia {
-  id: string;
-  /** Small version for feeds. Pass through assetUrl() before showing. */
-  url: string;
-  fullUrl: string;
-  width: number;
-  height: number;
-  alt: string | null;
-}
-
-/** The page a voice links to. */
-export interface PostLink {
-  url: string;
-  /** The site it really leads to, after redirects. */
-  host: string;
-  title: string;
-  description: string | null;
-  /** Our copy of the page's picture. Pass through assetUrl() before showing. */
-  imageUrl: string | null;
-}
+export type { PostLink, PostMedia };
 
 export interface Post {
   id: string;
