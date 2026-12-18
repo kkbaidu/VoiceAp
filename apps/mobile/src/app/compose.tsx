@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { ALT_MAX_LENGTH, MAX_POST_PHOTOS, POST_MAX_LENGTH } from "@voiceap/shared";
+import { ALT_MAX_LENGTH, MAX_POST_PHOTOS, POST_MAX_LENGTH, extractLinks } from "@voiceap/shared";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { pickPhotos, uploadPhoto, type LocalPhoto } from "../lib/media";
@@ -12,7 +12,8 @@ import { MembersOnly } from "../components/Guard";
 import { Avatar, ErrorBox, Screen } from "../components/ui";
 import { Icon } from "../components/Icon";
 import { QuotedCard } from "../components/PostRow";
-import type { Post } from "../lib/types";
+import { LinkCard } from "../components/LinkCard";
+import type { Post, PostLink } from "../lib/types";
 
 /** A chosen photo. `id` is set once uploaded, so trying again after an error doesn't upload it twice. */
 interface Draft extends LocalPhoto { alt: string; id?: string }
@@ -29,6 +30,17 @@ function Compose() {
   const [photos, setPhotos] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The card others will see. Photos and quotes take its place, as on the voice itself.
+  const url = photos.length || quoteOf ? undefined : extractLinks(body)[0];
+  const [preview, setPreview] = useState<{ url: string; link: PostLink | null } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let current = true;
+    const wait = setTimeout(() => { // until typing stops
+      api<{ data: PostLink | null }>("POST", "/links/preview", { url }).then((r) => { if (current) setPreview({ url, link: r.data }); }).catch(() => {});
+    }, 700);
+    return () => { current = false; clearTimeout(wait); };
+  }, [url]);
   const left = POST_MAX_LENGTH - body.length;
   const canPost = (body.trim().length > 0 || photos.length > 0) && left >= 0 && !busy;
 
@@ -114,6 +126,7 @@ function Compose() {
                 </Pressable>
               </View>
             ))}
+            {preview && preview.url === url ? <LinkCard link={preview.link} tappable={false} /> : null}
             {quoteOf && quoted !== undefined ? <QuotedCard quoted={quoted} /> : null}
           </View>
         </ScrollView>

@@ -68,7 +68,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | POST | `/posts/{id}/poll/vote` | `{ option_id }` |
 | GET | `/me/bookmarks` | My bookmarks, most recently saved first. **Built** |
 
-**Built post shape** adds `quoteOfId`, `revoiceOfId`, `revoiceCount`, `quoteCount`, `revoicedByViewer`, `bookmarkedByViewer`, `mentions` (handles that link), `media` (`[{ id, url, fullUrl, width, height, alt }]`), `quoted` (on quotes: the quoted voice, or `null` if deleted or hidden from you) and `revoiceOf` (on revoices). Feeds drop revoices of voices you can't or chose not to see (deleted, hidden, blocked, muted, muted words). Latest shows voices and quotes; Following and profiles also show replies and revoices.
+**Built post shape** adds `quoteOfId`, `revoiceOfId`, `revoiceCount`, `quoteCount`, `revoicedByViewer`, `bookmarkedByViewer`, `mentions` (handles that link), `media` (`[{ id, url, fullUrl, width, height, alt }]`), `quoted` (on quotes: the quoted voice, or `null` if deleted or hidden from you) and `revoiceOf` (on revoices). Feeds drop revoices of voices you can't or chose not to see (deleted, hidden, blocked, muted, muted words). Latest shows voices and quotes; Following and profiles also show replies and revoices. `link` is the card for the first link, the same shape as `/links/preview` returns; null when there is none or while the page is still being fetched (a few seconds after posting).
 
 ### 2.5 Timelines
 | Method | Path | Description |
@@ -92,6 +92,8 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 |--------|------|-------------|
 | POST | `/media?purpose=post\|avatar\|banner` | **Built.** Body is the raw JPEG, PNG or WebP (max 10 MB). Returns `{ id, width, height }`. Verified members only, 60 an hour. Each upload can be used once; unused ones are deleted after a day |
 | GET | `/media/{key}/{feed\|full\|avatar\|banner}` | **Built.** The image as WebP, no sign-in needed (the random key protects it). 404 unless it's on a visible voice or is someone's current avatar or banner. Moderators get links with a `token` that work for one hour on hidden voices and removed profile photos |
+| GET | `/media/{key}/link` | **Built.** Our copy of a linked page's picture. 404 unless a visible voice uses it, or the link is signed |
+| POST | `/links/preview` | **Built.** `{ url }` → the card for Compose (`{ url, host, title, description, imageUrl }`), or `data: null`. Verified members only, 60 an hour |
 | POST | `/media/uploads` | `{ kind, content_type, size }` → `{ media_id, upload_url, fields }` (presigned). Planned with cloud storage |
 | POST | `/media/{id}/complete` | Tell the server the upload finished → processing starts. Planned with cloud storage |
 | PATCH | `/media/{id}` | Set alt text. Not needed yet: alt text is sent with the voice |

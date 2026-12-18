@@ -7,6 +7,7 @@ import { ApiError, notFound } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
 import { mediaJson, removedMediaJson, signMediaLinks } from "../lib/media.js";
+import { linkJson } from "../lib/links.js";
 import { notifyModeration } from "../lib/notify.js";
 import { audit, requireUnderReportLimit } from "../lib/safety.js";
 import { parse } from "../lib/validate.js";
@@ -37,7 +38,7 @@ const targetJson = (sql: Sql) => sql`
     'photos', COALESCE((SELECT json_agg(json_build_object('id', me.id, 'purpose', me.purpose, 'url', '/v1/media/' || me.key || '/' || me.purpose) ORDER BY me.purpose)
                         FROM media me WHERE mc.target_type = 'user' AND me.id IN (pr.avatar_media_id, pr.banner_media_id)), '[]'::json),
     'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
-              'id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'createdAt', p.created_at, 'state',
+              'id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'link', ${linkJson(sql)}, 'createdAt', p.created_at, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END)`;
 
 const caseColumns = (sql: Sql) => sql`

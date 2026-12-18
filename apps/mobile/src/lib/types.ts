@@ -18,6 +18,17 @@ export interface PostMedia {
   alt: string | null;
 }
 
+/** The page a voice links to. */
+export interface PostLink {
+  url: string;
+  /** The site it really leads to, after redirects. */
+  host: string;
+  title: string;
+  description: string | null;
+  /** Our copy of the page's picture. Pass through assetUrl() before showing. */
+  imageUrl: string | null;
+}
+
 export interface Post {
   id: string;
   /** A revoice has an empty body and carries the original in `revoiceOf`. */
@@ -40,6 +51,8 @@ export interface Post {
   /** Handles (lower-case) that were @mentioned and are members: only these become links. */
   mentions: string[];
   media: PostMedia[];
+  /** Null when there is no link, or nothing to show for it yet. */
+  link: PostLink | null;
   /** On quotes: the quoted voice, or null if it was deleted or you can't see it. */
   quoted?: Post | null;
   /** On revoices: the original voice. */

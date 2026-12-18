@@ -7,6 +7,7 @@ import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { newId } from "../lib/ids.js";
 import { requireMember } from "../lib/membership.js";
+import { firstLink, linkJson, saveLink } from "../lib/links.js";
 import { claimMedia, mediaJson } from "../lib/media.js";
 import { notify, unnotify } from "../lib/notify.js";
 import { feedFilters, isBlockedEitherWay, notBlocked, requireCanAct } from "../lib/safety.js";
@@ -32,7 +33,7 @@ export function selectPosts(sql: Sql, viewer: string) {
            EXISTS (SELECT 1 FROM bookmarks b WHERE b.post_id = p.id AND b.user_id = ${viewer}) AS "bookmarkedByViewer",
            ARRAY(SELECT lower(mp.handle) FROM mentions mn JOIN profiles mp ON mp.user_id = mn.mentioned_user_id
                  WHERE mn.post_id = p.id) AS mentions,
-           ${mediaJson(sql)} AS media
+           ${mediaJson(sql)} AS media, ${linkJson(sql)} AS link
     FROM posts p
     JOIN communities c ON c.id = p.community_id
     JOIN profiles pr ON pr.user_id = p.author_id
@@ -152,11 +153,14 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
         if (!quoted || (await isBlockedEitherWay(tx, userId, quoted.author_id))) throw notFound("The voice you're quoting");
         await tx`UPDATE posts SET quote_count = quote_count + 1 WHERE id = ${input.quoteOfId}`;
       }
+      // Photos or a quoted voice already fill that space.
+      const url = input.media.length || input.quoteOfId ? null : firstLink(input.body);
+      const linkId = url ? await saveLink(tx, url, ctx.now()) : null;
       const kind = input.replyToId ? "reply" : input.quoteOfId ? "quote" : "original";
       await tx`
-        INSERT INTO posts (id, community_id, author_id, kind, reply_to_id, root_id, quote_of_id, body, media_count, created_at)
+        INSERT INTO posts (id, community_id, author_id, kind, reply_to_id, root_id, quote_of_id, body, media_count, link_id, created_at)
         VALUES (${id}, ${community.id}, ${userId}, ${kind}, ${input.replyToId ?? null}, ${rootId},
-                ${input.quoteOfId ?? null}, ${input.body}, ${input.media.length}, ${ctx.now()})`;
+                ${input.quoteOfId ?? null}, ${input.body}, ${input.media.length}, ${linkId}, ${ctx.now()})`;
       for (const [position, m] of input.media.entries()) {
         await claimMedia(tx, { id: m.id, userId, purpose: "post", alt: m.alt, now: ctx.now() });
         await tx`INSERT INTO post_media (post_id, media_id, position) VALUES (${id}, ${m.id}, ${position})`;

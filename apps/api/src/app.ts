@@ -3,6 +3,7 @@ import type { Config } from "./config.js";
 import type { Sql } from "./db/client.js";
 import type { Mailer } from "./lib/mailer.js";
 import type { Storage } from "./lib/storage.js";
+import { webFetcher, type WebFetcher } from "./lib/web.js";
 import { ApiError } from "./lib/errors.js";
 import { verifyAccessToken } from "./lib/tokens.js";
 import { authRoutes } from "./modules/auth.js";
@@ -16,6 +17,7 @@ import { moderationRoutes } from "./modules/moderation.js";
 import { appealRoutes } from "./modules/appeals.js";
 import { searchRoutes } from "./modules/search.js";
 import { mediaRoutes } from "./modules/media.js";
+import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
 
 export interface Deps {
@@ -23,6 +25,8 @@ export interface Deps {
   sql: Sql;
   mailer: Mailer;
   storage: Storage;
+  /** Fetches linked pages. Replaced in tests. */
+  web?: WebFetcher;
   /** Overridable clock for tests. */
   now?: () => Date;
 }
@@ -45,6 +49,7 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   const ctx: Ctx = {
     now: () => new Date(),
+    web: webFetcher(),
     ...deps,
     async requireSession(req) {
       const header = req.headers.authorization;
@@ -102,6 +107,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     searchRoutes(v1, ctx);
     mediaRoutes(v1, ctx);
     forYouRoutes(v1, ctx);
+    linkRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

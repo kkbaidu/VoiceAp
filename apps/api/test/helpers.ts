@@ -5,6 +5,7 @@ import { createSql, type Sql } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import { seed } from "../src/db/seed.js";
 import { memoryMailer } from "../src/lib/mailer.js";
+import type { WebFetcher, WebPage } from "../src/lib/web.js";
 import { memoryStorage } from "../src/lib/storage.js";
 import type { Config } from "../src/config.js";
 
@@ -28,6 +29,9 @@ export interface TestEnv {
   mailer: ReturnType<typeof memoryMailer>;
   storage: ReturnType<typeof memoryStorage>;
   clock: { now: Date };
+  /** Pages the fake web has, by address. Anything else doesn't exist. An Error means a temporary problem. */
+  pages: Map<string, WebPage | Error>;
+  web: WebFetcher & { asked: string[] };
 }
 
 /** Fresh app + clean database for each test. */
@@ -38,12 +42,23 @@ export function setupTestEnv(): TestEnv {
     await migrate(env.sql, () => {});
   });
   beforeEach(async () => {
-    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts RESTART IDENTITY CASCADE`;
+    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts, links RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
     env.storage = memoryStorage();
     env.clock = { now: new Date() };
-    env.app = buildApp({ config, sql: env.sql, mailer: env.mailer, storage: env.storage, now: () => env.clock.now });
+    env.pages = new Map();
+    const asked: string[] = [];
+    env.web = {
+      asked,
+      async get(url) {
+        asked.push(url);
+        const p = env.pages.get(url);
+        if (p instanceof Error) throw p;
+        return p ?? null;
+      },
+    };
+    env.app = buildApp({ web: env.web, config, sql: env.sql, mailer: env.mailer, storage: env.storage, now: () => env.clock.now });
     await env.app.ready();
   });
   afterAll(async () => {

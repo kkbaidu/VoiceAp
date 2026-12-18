@@ -7,6 +7,7 @@ import { actionLabel, photoNames, type AppealSummary } from "../../../lib/modera
 import { font, useTheme } from "../../../lib/theme";
 import { MembersOnly } from "../../../components/Guard";
 import { PageHeader, SectionTitle } from "../../../components/ListRow";
+import { LinkCard } from "../../../components/LinkCard";
 import { Photos } from "../../../components/Photos";
 import { ProfilePhotos } from "../../../components/ProfilePhotos";
 import { Avatar, BackButton, Button, ErrorBox, Field, Loading, Note, Screen } from "../../../components/ui";
@@ -94,6 +95,7 @@ function AppealScreen() {
             <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: 12, padding: 12, gap: 6, marginTop: 4 }}>
               {a.target.post.body ? <Text style={{ color: t.ink, fontSize: 16, lineHeight: 23 }}>{a.target.post.body}</Text> : null}
               <Photos media={a.target.post.media} />
+              <LinkCard link={a.target.post.link} />
               <Text style={{ color: t.muted, fontSize: 13 }}>Voice {a.target.post.state}</Text>
             </View>
           ) : (

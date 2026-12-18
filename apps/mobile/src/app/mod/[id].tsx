@@ -8,6 +8,7 @@ import { actionLabel, photoNames, priority, reasonLabel, type CaseDetail } from 
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
+import { LinkCard } from "../../components/LinkCard";
 import { Photos } from "../../components/Photos";
 import { ProfilePhotos } from "../../components/ProfilePhotos";
 import { Avatar, BackButton, Button, ErrorBox, Field, Loading, Note, Screen } from "../../components/ui";
@@ -108,6 +109,7 @@ function CaseScreen() {
             <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: 12, padding: 12, gap: 6 }}>
               {c.target.post.body ? <Text style={{ color: t.ink, fontSize: 16, lineHeight: 23 }}>{c.target.post.body}</Text> : null}
               <Photos media={c.target.post.media} />
+              <LinkCard link={c.target.post.link} />
               <Text style={{ color: t.muted, fontSize: 13 }}>
                 Posted {timeAgo(c.target.post.createdAt)} ago · {c.target.post.state === "hidden" ? "Hidden until reviewed" : c.target.post.state === "visible" ? "Visible to members" : `Voice ${c.target.post.state}`}
               </Text>

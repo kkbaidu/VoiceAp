@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { MEDIA_MAX_BYTES, mediaPurposeSchema, type MediaPurpose } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
@@ -8,7 +8,7 @@ import { VARIANTS, filePath, newMediaKey, processImage, removeFiles, verifyMedia
 import { requireUnderUploadLimit } from "../lib/safety.js";
 import { parse } from "../lib/validate.js";
 
-const fileParams = z.object({ key: z.string().regex(/^[A-Za-z0-9_-]{32}$/), variant: z.enum(["feed", "full", "avatar", "banner"]) });
+const fileParams = z.object({ key: z.string().regex(/^[A-Za-z0-9_-]{32}$/), variant: z.enum(["feed", "full", "avatar", "banner", "link"]) });
 
 export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql, storage } = ctx;
@@ -56,6 +56,13 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!parsed.success) throw notFound("That photo");
     const { key, variant } = parsed.data;
     const signed = typeof req.query.token === "string" && verifyMediaToken(ctx.config.JWT_SECRET, key, req.query.token, ctx.now());
+    if (variant === "link") {
+      const [l] = await sql<{ live: boolean }[]>`
+        SELECT EXISTS (SELECT 1 FROM posts p WHERE p.link_id = l.id AND p.deleted_at IS NULL AND p.moderation_state IN ('visible','limited')) AS live
+        FROM links l WHERE l.image_key = ${key}`;
+      if (!l || !(l.live || signed)) throw notFound("That picture");
+      return file(reply, key, variant, l.live);
+    }
     const [m] = await sql<{ purpose: MediaPurpose; live: boolean }[]>`
       SELECT me.purpose,
              (EXISTS (SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
@@ -64,13 +71,17 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
                          WHERE me.id IN (pr.avatar_media_id, pr.banner_media_id) AND u.status = 'active')) AS live
       FROM media me WHERE me.key = ${key}`;
     if (!m || !VARIANTS[m.purpose].includes(variant) || !(m.live || signed)) throw notFound("That photo");
+    return file(reply, key, variant, m.live);
+  });
+
+  async function file(reply: FastifyReply, key: string, variant: string, live: boolean) {
     const data = await storage.get(filePath(key, variant));
     if (!data) throw notFound("That photo");
     return reply
       .header("content-type", "image/webp")
       .header("x-content-type-options", "nosniff")
       // Short enough that a removed photo disappears soon; long enough to save data.
-      .header("cache-control", m.live ? "private, max-age=3600" : "private, no-store")
+      .header("cache-control", live ? "private, max-age=3600" : "private, no-store")
       .send(data);
-  });
+  }
 }

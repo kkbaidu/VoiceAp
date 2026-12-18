@@ -9,6 +9,7 @@ import { getCommunity, type CommunityRow } from "../lib/membership.js";
 import { notifyAppeal } from "../lib/notify.js";
 import { audit } from "../lib/safety.js";
 import { mediaJson, mediaUrl, removedMediaJson, signMediaLinks } from "../lib/media.js";
+import { linkJson } from "../lib/links.js";
 import { parse } from "../lib/validate.js";
 
 const idParams = z.object({ id: z.uuid("Not a valid id") });
@@ -34,7 +35,7 @@ const appealColumns = (sql: Sql, viewer: string) => sql`
     'removedPhotos', a.removed_photos, 'removedMedia', ${removedMediaJson(sql)},
     'byYou', a.moderator_id = ${viewer}) AS decision,
   json_build_object('caseId', mc.id, 'type', mc.target_type,
-    'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'state',
+    'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'link', ${linkJson(sql)}, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END) AS target,
   (a.moderator_id IS DISTINCT FROM ${viewer}) AS "canDecide"`;
 

@@ -7,6 +7,7 @@ import { timeAgo, useAuth } from "../lib/auth";
 import { font, useTheme } from "../lib/theme";
 import { Avatar, Badge } from "./ui";
 import { Icon, type IconName } from "./Icon";
+import { LinkCard, openLink } from "./LinkCard";
 import { Photos } from "./Photos";
 
 export interface PostActions {
@@ -25,7 +26,15 @@ interface Props extends PostActions {
   focused?: boolean;
 }
 
-/** Voice text with tappable #hashtags and @mentions (only people who were really mentioned become links). */
+/** Long addresses are shortened on screen; the site name at the front always stays. */
+const shortLink = (s: string) => {
+  const bare = s.replace(/^https?:\/\/(www\.)?/i, "");
+  const host = bare.split(/[/?#]/)[0]!.length;
+  const max = Math.max(32, host);
+  return bare.length > max ? `${bare.slice(0, max)}…` : bare;
+};
+
+/** Voice text with tappable links, #hashtags and @mentions (only people who were really mentioned become links). */
 export function RichText({ post, size = 15 }: { post: Post; size?: number }) {
   const t = useTheme();
   return (
@@ -35,6 +44,8 @@ export function RichText({ post, size = 15 }: { post: Post; size?: number }) {
           <Text key={i} style={{ color: t.link, fontWeight: font.semibold }} onPress={() => router.push(`/tag/${part.tag}`)}>{part.text}</Text>
         ) : part.mention && post.mentions?.includes(part.mention) ? (
           <Text key={i} style={{ color: t.link, fontWeight: font.semibold }} onPress={() => router.push(`/profile/${part.mention}`)}>{part.text}</Text>
+        ) : part.link ? (
+          <Text key={i} accessibilityRole="link" style={{ color: t.link, fontWeight: font.semibold }} onPress={() => openLink(part.link!)}>{shortLink(part.text)}</Text>
         ) : (
           part.text
         ),
@@ -71,6 +82,7 @@ export function QuotedCard({ quoted }: { quoted: Post | null | undefined }) {
       </View>
       {quoted.body ? <Text numberOfLines={4} style={{ color: t.ink, fontSize: 14, lineHeight: 20 }}>{quoted.body}</Text> : null}
       <Photos media={quoted.media} tappable={false} />
+      <LinkCard link={quoted.link} tappable={false} />
     </Pressable>
   );
 }
@@ -154,6 +166,7 @@ export const PostRow = memo(function PostRow({ post: item, onLike, onRevoice, on
             {post.body ? <RichText post={post} size={focused ? 18 : 15} /> : null}
           </Pressable>
           <Photos media={post.media} />
+          <LinkCard link={post.link} />
           {post.kind === "quote" ? <QuotedCard quoted={post.quoted} /> : null}
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10, paddingRight: 24 }}>
             <Action

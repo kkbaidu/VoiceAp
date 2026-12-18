@@ -29,6 +29,7 @@
 - [ ] Output encoding; strict Content-Security-Policy on web
 - [ ] CSRF protection for cookie-based web sessions
 - [x] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
+- [x] Link previews can't reach private networks: public addresses only, checked when connecting and after every redirect; standard ports, 8 s, size limits after unpacking. Pictures are copied and re-encoded, so seeing a voice never contacts the linked site
 - [ ] Short-lived access tokens (15 min), rotating refresh tokens with reuse detection
 
 **Infrastructure**

@@ -42,7 +42,8 @@
           "color": "#2F4A75",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true

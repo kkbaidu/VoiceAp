@@ -115,6 +115,37 @@ export type ApiErrorCode =
   | "blocked"
   | "internal_error";
 
+const LINK_RE = /\b(?:https?:\/\/|www\.)[^\s<>"\u201C\u201D]+/gi;
+
+/** Links in a voice: what was typed, where it is, and the full address. Needs http(s):// or www. to count. */
+function findLinks(text: string): { start: number; end: number; href: string }[] {
+  const out: { start: number; end: number; href: string }[] = [];
+  for (const m of text.matchAll(LINK_RE)) {
+    let t = m[0];
+    // "(see https://ug.edu.gh)." doesn't end in ")." but https://x.com/a_(b) keeps its bracket.
+    for (;;) {
+      const last = t.at(-1)!;
+      const extra = /[.,!?;:'*\u2019\u2026\]}]/.test(last) || (last === ")" && t.split(")").length > t.split("(").length);
+      if (!extra) break;
+      t = t.slice(0, -1);
+    }
+    const href = /^www\./i.test(t) ? `https://${t}` : t;
+    // A real host name with a dot, and no "user@" in front: https://ug.edu.gh@evil.com goes to evil.com.
+    if (/^https?:\/\/[^/?#@\s]+\.[^/?#@\s.]{2,}(?:[/?#]|$)/i.test(href)) out.push({ start: m.index!, end: m.index! + t.length, href });
+  }
+  return out;
+}
+
+/** Full addresses of the links in a voice, in order. */
+export const extractLinks = (text: string): string[] => findLinks(text).map((l) => l.href);
+
+/** The text with links blanked out (same length), so "site.com/#news" isn't a hashtag and "x.com/@ama" isn't a mention. */
+function withoutLinks(text: string): string {
+  let out = text;
+  for (const l of findLinks(text)) out = out.slice(0, l.start) + " ".repeat(l.end - l.start) + out.slice(l.end);
+  return out;
+}
+
 const HASHTAG_RE = /(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,50})/gu;
 
 /** Hashtags as stored: without '#', lower-cased for grouping. */
@@ -125,7 +156,7 @@ export function extractHashtags(text: string): string[] {
 /** Hashtags with the spelling the author used first, e.g. { tag: "voltahall", display: "VoltaHall" }. */
 export function extractHashtagsWithDisplay(text: string): { tag: string; display: string }[] {
   const seen = new Map<string, string>();
-  for (const m of text.matchAll(HASHTAG_RE)) {
+  for (const m of withoutLinks(text).matchAll(HASHTAG_RE)) {
     const display = m[1]!;
     const tag = display.toLowerCase();
     if (!seen.has(tag)) seen.set(tag, display);
@@ -140,7 +171,7 @@ const MENTION_RE = /(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{3,20})(?![A-Za-z0-9_])/g;
 /** @handles in a voice, lower-cased, without '@', first MAX_MENTIONS only. Emails like a@b.com don't count. */
 export function extractMentions(text: string): string[] {
   const seen = new Set<string>();
-  for (const m of text.matchAll(MENTION_RE)) {
+  for (const m of withoutLinks(text).matchAll(MENTION_RE)) {
     seen.add(m[1]!.toLowerCase());
     if (seen.size === MAX_MENTIONS) break;
   }
@@ -148,26 +179,27 @@ export function extractMentions(text: string): string[] {
 }
 
 /**
- * Split text into plain, hashtag and @mention parts, so apps can make them tappable.
+ * Split text into plain, hashtag, @mention and link parts, so apps can make them tappable.
  * e.g. "Hi @ama_k #UG" -> [{ text: "Hi " }, { text: "@ama_k", mention: "ama_k" }, { text: " " }, { text: "#UG", tag: "ug" }]
  */
-export function splitEntities(text: string): { text: string; tag?: string; mention?: string }[] {
-  const hits: { start: number; end: number; tag?: string; mention?: string }[] = [];
-  for (const m of text.matchAll(HASHTAG_RE)) {
+export function splitEntities(text: string): { text: string; tag?: string; mention?: string; link?: string }[] {
+  const hits: { start: number; end: number; tag?: string; mention?: string; link?: string }[] =
+    findLinks(text).map(({ start, end, href }) => ({ start, end, link: href }));
+  for (const m of withoutLinks(text).matchAll(HASHTAG_RE)) {
     const start = m.index! + m[0].length - m[1]!.length - 1;
     hits.push({ start, end: start + m[1]!.length + 1, tag: m[1]!.toLowerCase() });
   }
-  for (const m of text.matchAll(MENTION_RE)) {
+  for (const m of withoutLinks(text).matchAll(MENTION_RE)) {
     const start = m.index! + m[0].length - m[1]!.length - 1;
     hits.push({ start, end: start + m[1]!.length + 1, mention: m[1]!.toLowerCase() });
   }
   hits.sort((a, b) => a.start - b.start);
-  const parts: { text: string; tag?: string; mention?: string }[] = [];
+  const parts: { text: string; tag?: string; mention?: string; link?: string }[] = [];
   let last = 0;
   for (const h of hits) {
     if (h.start < last) continue;
     if (h.start > last) parts.push({ text: text.slice(last, h.start) });
-    parts.push({ text: text.slice(h.start, h.end), ...(h.tag ? { tag: h.tag } : { mention: h.mention }) });
+    parts.push({ text: text.slice(h.start, h.end), ...(h.link ? { link: h.link } : h.tag ? { tag: h.tag } : { mention: h.mention }) });
     last = h.end;
   }
   if (last < text.length) parts.push({ text: text.slice(last) });
@@ -181,7 +213,7 @@ export function splitEntities(text: string): { text: string; tag?: string; menti
 export function splitHashtags(text: string): { text: string; tag?: string }[] {
   const parts: { text: string; tag?: string }[] = [];
   let last = 0;
-  for (const m of text.matchAll(HASHTAG_RE)) {
+  for (const m of withoutLinks(text).matchAll(HASHTAG_RE)) {
     const start = m.index! + m[0].length - m[1]!.length - 1; // position of '#'
     if (start > last) parts.push({ text: text.slice(last, start) });
     parts.push({ text: "#" + m[1]!, tag: m[1]!.toLowerCase() });

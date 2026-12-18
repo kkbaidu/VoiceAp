@@ -35,6 +35,21 @@ export async function processImage(input: Buffer, purpose: MediaPurpose) {
   }
 }
 
+/**
+ * A link's picture, in the shape of the card: wide ones are cropped, tall ones and logos
+ * shown whole. Null if it's unreadable or only an icon.
+ */
+export async function processLinkImage(input: Buffer): Promise<Buffer | null> {
+  try {
+    const { format, width = 0, height = 0 } = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();
+    if (!["jpeg", "png", "webp", "gif"].includes(format ?? "") || width < 200 || height < 100) return null;
+    return await sharp(input, { limitInputPixels: MAX_PIXELS }).autoOrient().flatten({ background: "#fff" })
+      .resize({ width: 800, height: 420, fit: width / height < 1.3 ? "contain" : "cover", background: "#fff" }).webp({ quality: 72 }).toBuffer();
+  } catch {
+    return null;
+  }
+}
+
 /** 192 random bits: knowing one photo's link tells you nothing about another's. */
 export const newMediaKey = () => randomBytes(24).toString("base64url");
 export const filePath = (key: string, variant: string) => `${key}/${variant}.webp`;
@@ -110,14 +125,14 @@ export function verifyMediaToken(secret: string, key: string, token: string, now
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-/** Sign every image link (`url`, `fullUrl`) in a case or appeal. Avatars on people are public already. */
+/** Sign every image link (`url`, `fullUrl`, `imageUrl`) in a case or appeal. Avatars on people are public already. */
 export function signMediaLinks<T>(secret: string, value: T, now: Date): T {
   const expires = now.getTime() + SIGNED_MS;
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (v === null || typeof v !== "object" || v instanceof Date) return v;
     return Object.fromEntries(Object.entries(v).map(([k, x]) => {
-      if ((k === "url" || k === "fullUrl") && typeof x === "string" && x.startsWith("/v1/media/")) {
+      if ((k === "url" || k === "fullUrl" || k === "imageUrl") && typeof x === "string" && x.startsWith("/v1/media/")) {
         const key = x.split("/")[3]!;
         return [k, `${x}?token=${expires}.${signature(secret, key, expires)}`];
       }

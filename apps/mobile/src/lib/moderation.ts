@@ -1,5 +1,5 @@
 import { REPORT_REASONS, type ModAction } from "@voiceap/shared";
-import type { PostMedia } from "./types";
+import type { PostLink, PostMedia } from "./types";
 
 export type PhotoKind = "avatar" | "banner";
 export interface ProfilePhoto { id: string; purpose: PhotoKind; url: string }
@@ -12,7 +12,7 @@ export interface CaseTarget {
   user: { id: string; handle: string; displayName: string; avatarUrl: string | null };
   /** Account cases: the photos on their profile now. */
   photos: ProfilePhoto[];
-  post: { id: string; body: string; media: PostMedia[]; createdAt: string; state: "visible" | "limited" | "hidden" | "removed" | "deleted" } | null;
+  post: { id: string; body: string; media: PostMedia[]; link: PostLink | null; createdAt: string; state: "visible" | "limited" | "hidden" | "removed" | "deleted" } | null;
 }
 
 export interface CaseSummary {
@@ -122,6 +122,6 @@ export interface AppealSummary {
   note: string | null;
   appellant: { id: string; handle: string; displayName: string };
   decision: { id: string; action: ModAction; note: string | null; userMessage: string | null; createdAt: string; rule: { position: number; title: string } | null; removedPhotos: PhotoKind[]; removedMedia: ProfilePhoto[]; byYou: boolean };
-  target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; media: PostMedia[]; state: string } | null };
+  target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; media: PostMedia[]; link: PostLink | null; state: string } | null };
   canDecide: boolean;
 }
