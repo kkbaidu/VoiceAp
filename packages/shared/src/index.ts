@@ -321,6 +321,33 @@ export const modActionSchema = z
   .refine((a) => a.action !== "suspend" || a.suspensionHours !== undefined, { message: "Choose how long", path: ["suspensionHours"] });
 
 
+// ── Strike ladder (docs/08 §1.2) ────────────────────────────────────────────
+export interface Ladder {
+  /** Active strikes they already had when they posted the voice. */
+  strikes: number;
+  /** Active strikes given since, which don't count here: they hadn't been warned yet. */
+  laterStrikes: number;
+  /** Someone may be at risk, so no penalty is suggested. */
+  helpFirst: boolean;
+  /** Already banned, so there's no next step. */
+  banned: boolean;
+}
+export type PenaltyStep = { action: "warn" | "ban"; hours?: undefined } | { action: "suspend"; hours: (typeof SUSPENSION_HOURS)[number] };
+const LADDER: PenaltyStep[] = [{ action: "warn" }, { action: "suspend", hours: 24 }, { action: "suspend", hours: 72 }, { action: "suspend", hours: 168 }, { action: "ban" }];
+
+/** The next step for someone who broke a rule, or null when none should be suggested. Moderators decide. */
+export function suggestedStep(l: Ladder, banAtOnce: boolean): PenaltyStep | null {
+  if (l.helpFirst || l.banned) return null;
+  return banAtOnce ? LADDER.at(-1)! : LADDER[Math.min(l.strikes, LADDER.length - 1)]!;
+}
+
+/** Whether a decision differs from the suggestion, so the moderator must say why. Clearing a case never does. */
+export function departsFromLadder(d: { action: ModAction; suspensionHours?: number }, step: PenaltyStep | null): boolean {
+  if (!step || d.action === "no_action") return false;
+  if (d.action === "remove") return step.action !== "warn"; // a first mistake can be removed without a strike
+  return d.action !== step.action || d.suspensionHours !== step.hours;
+}
+
 /** Days after a decision during which the person can appeal it. */
 export const APPEAL_WINDOW_DAYS = 30;
 

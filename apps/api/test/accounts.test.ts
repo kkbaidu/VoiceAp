@@ -163,8 +163,8 @@ describe("accounts", () => {
         const [c] = await env.sql<{ id: string }[]>`SELECT id FROM moderation_cases WHERE target_id = ${targetId} AND status = 'open'`;
         return async () => expect((await req("POST", `/v1/mod/cases/${c!.id}/actions`, tokens(await login(mod.handle)), body)).statusCode).toBe(201);
       };
-      const ban = await decide(a.id, { action: "ban", rule: 1 });
-      const suspend = await decide(s.id, { action: "suspend", rule: 1, suspensionHours: 168 });
+      const ban = await decide(a.id, { action: "ban", rule: 1, note: "test" });
+      const suspend = await decide(s.id, { action: "suspend", rule: 1, suspensionHours: 168, note: "test" });
       await close(a.auth);
       await close(s.auth);
       later(31 * DAY);

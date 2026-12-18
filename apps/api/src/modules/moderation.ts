@@ -1,10 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { REPORT_REASONS, modActionSchema, reportSchema } from "@voiceap/shared";
+import { REPORT_REASONS, departsFromLadder, modActionSchema, reportSchema, suggestedStep } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { LOOKING_MS, OVERDUE_MS, openCase } from "../lib/cases.js";
+import { ladderFor, strikesSince } from "../lib/ladder.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
 import { mediaJson, removedMediaJson, signMediaLinks } from "../lib/media.js";
@@ -16,7 +17,6 @@ import { parse } from "../lib/validate.js";
 const SEVERITY = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.severity])) as Record<string, number>;
 /** Reports at this severity hide a voice at once, pending review (docs/08 §2). */
 const AUTO_HIDE_SEVERITY = 5;
-const STRIKE_MONTHS = 6;
 const idParams = z.object({ id: z.uuid("Not a valid id") });
 
 /** Moderators and admins of the community only. */
@@ -165,12 +165,12 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       await sql`INSERT INTO case_viewers (case_id, user_id, seen_at) VALUES (${id}, ${userId}, ${now})
                 ON CONFLICT (case_id, user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at`;
     }
-    const strikeSince = new Date(now.getTime() - STRIKE_MONTHS * 30 * 86_400_000);
     const [detail] = await sql`
       SELECT ${caseColumns(sql, userId, ctx.now())},
         (SELECT COALESCE(json_agg(json_build_object('reason', r.reason, 'details', r.details, 'createdAt', r.created_at) ORDER BY r.created_at), '[]')
            FROM reports r WHERE r.case_id = mc.id) AS reports,
         (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at,
+                                                     'suggested', CASE WHEN a.suggested_action IS NULL THEN NULL ELSE json_build_object('action', a.suggested_action, 'hours', a.suggested_hours) END,
                                                      'removedPhotos', a.removed_photos, 'removedMedia', ${removedMediaJson(sql)}) ORDER BY a.created_at), '[]')
            FROM moderation_actions a LEFT JOIN community_rules ru ON ru.id = a.rule_id WHERE a.case_id = mc.id) AS actions,
         json_build_object(
@@ -178,7 +178,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
           'memberSince', (SELECT verified_at FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
           'status', (SELECT status FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
           'activeStrikes', (SELECT count(*)::int FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
-                              AND kind IN ('warning','suspension') AND revoked_at IS NULL AND starts_at > ${strikeSince}),
+                              AND kind IN ('warning','suspension') AND revoked_at IS NULL AND starts_at > ${strikesSince(now)}),
           'suspendedUntil', (SELECT max(ends_at) FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
                               AND kind = 'suspension' AND revoked_at IS NULL AND ends_at > ${now}),
           'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at, 'removedPhotos', a.removed_photos,
@@ -189,10 +189,10 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
                               WHERE oc.target_user_id = mc.target_user_id AND oc.community_id = mc.community_id
                                 AND oc.id <> mc.id AND a.action <> 'no_action')
         ) AS history,
-        (SELECT json_agg(json_build_object('position', position, 'title', title) ORDER BY position)
+        (SELECT json_agg(json_build_object('position', position, 'title', title, 'banAtOnce', ban_at_once) ORDER BY position)
            FROM community_rules WHERE community_id = mc.community_id) AS rules
       ${caseFrom(sql)} WHERE mc.id = ${id}`;
-    return { data: withSignedPhotos(detail!) };
+    return { data: { ...withSignedPhotos(detail!), ladder: await ladderFor(sql, id, now) } };
   });
 
   /**
@@ -217,20 +217,29 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       if (!member) throw new ApiError(422, "validation_failed", `This person isn't a member of ${c.community.short_name}.`);
     }
     let ruleId: string | null = null;
+    let banAtOnce = false;
     if (input.rule !== undefined) {
-      const [r] = await sql<{ id: string }[]>`SELECT id FROM community_rules WHERE community_id = ${c.community_id} AND position = ${input.rule}`;
+      const [r] = await sql<{ id: string; ban_at_once: boolean }[]>`SELECT id, ban_at_once FROM community_rules WHERE community_id = ${c.community_id} AND position = ${input.rule}`;
       if (!r) throw new ApiError(422, "validation_failed", "That rule doesn't exist.", { fields: { rule: "That rule doesn't exist." } });
       ruleId = r.id;
+      banAtOnce = r.ban_at_once;
     }
 
     const now = ctx.now();
+    // Moderators decide, but a different penalty from the ladder's needs a reason, so people are treated alike.
+    const suggested = input.action === "no_action" ? null : suggestedStep(await ladderFor(sql, id, now), banAtOnce);
+    if (departsFromLadder(input, suggested) && !input.note) {
+      const message = "Say why you're not using the suggested step.";
+      throw new ApiError(422, "validation_failed", message, { fields: { note: message } });
+    }
     const actionId = newId();
     await sql.begin(async (tx) => {
       const [stillOpen] = await tx`SELECT 1 FROM moderation_cases WHERE id = ${id} AND status = 'open' FOR UPDATE`;
       if (!stillOpen) throw new ApiError(422, "validation_failed", "This case has already been resolved.");
       await tx`
-        INSERT INTO moderation_actions (id, case_id, moderator_id, action, rule_id, note, user_message, created_at)
-        VALUES (${actionId}, ${id}, ${userId}, ${input.action}, ${ruleId}, ${input.note || null}, ${input.userMessage || null}, ${now})`;
+        INSERT INTO moderation_actions (id, case_id, moderator_id, action, rule_id, note, user_message, suggested_action, suggested_hours, created_at)
+        VALUES (${actionId}, ${id}, ${userId}, ${input.action}, ${ruleId}, ${input.note || null}, ${input.userMessage || null},
+                ${suggested?.action ?? null}, ${suggested?.hours ?? null}, ${now})`;
 
       let postBefore: string | null = null;
       if (c.target_type === "post") {

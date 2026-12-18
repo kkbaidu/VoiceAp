@@ -91,7 +91,7 @@ describe("reports and moderation", () => {
     const other = await post(reporter.auth, "a normal voice");
     await report(reporter.auth, p.id, "spam");
     const [c] = await queue(mod.auth);
-    await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "suspend", rule: 7, suspensionHours: 24 });
+    await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "suspend", rule: 7, suspensionHours: 24, note: "test" });
 
     const blocked = await req("POST", "/v1/communities/ug/posts", author.auth, { body: "back again" });
     expect(blocked.statusCode).toBe(403);
@@ -116,7 +116,7 @@ describe("reports and moderation", () => {
 
     expect((await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "remove", rule: 1 })).statusCode).toBe(422);
     expect((await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "ban" })).statusCode).toBe(422); // needs a rule
-    expect((await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "ban", rule: 1 })).statusCode).toBe(201);
+    expect((await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "ban", rule: 1, note: "test" })).statusCode).toBe(201);
     expect((await req("GET", "/v1/communities/ug/timeline/latest", target.auth)).json().error.code).toBe("membership_required");
     // Resolved cases can't be acted on twice.
     expect((await req("POST", `/v1/mod/cases/${c.id}/actions`, mod.auth, { action: "warn", rule: 1 })).statusCode).toBe(422);

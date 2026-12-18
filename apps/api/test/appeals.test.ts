@@ -30,7 +30,7 @@ describe("appeals", () => {
   it("lets the author appeal once, and a different moderator overturn it", async () => {
     const modA = await moderator();
     const modB = await moderator();
-    const { author, post: p, actionId, notice } = await decided(modA, { action: "suspend", rule: 2, suspensionHours: 72 });
+    const { author, post: p, actionId, notice } = await decided(modA, { action: "suspend", rule: 2, suspensionHours: 72, note: "test" });
     expect(notice.moderation).toMatchObject({ canAppeal: true, appeal: null });
     expect((await req("POST", "/v1/communities/ug/posts", author.auth, { body: "hello" })).statusCode).toBe(403);
 
@@ -77,7 +77,7 @@ describe("appeals", () => {
   it("restores a banned member when a ban is overturned", async () => {
     const modA = await moderator();
     const modB = await moderator();
-    const { author, actionId } = await decided(modA, { action: "ban", rule: 2 });
+    const { author, actionId } = await decided(modA, { action: "ban", rule: 2, note: "test" });
     expect((await req("GET", "/v1/communities/ug/timeline/latest", author.auth)).statusCode).toBe(403);
     // Banned people can still appeal and read their notices.
     expect((await req("POST", "/v1/appeals", author.auth, { actionId, statement: "This account was used by my roommate." })).statusCode).toBe(201);

@@ -1,4 +1,4 @@
-import { REPORT_REASONS, type ModAction } from "@voiceap/shared";
+import { REPORT_REASONS, type Ladder, type ModAction, type PenaltyStep } from "@voiceap/shared";
 import type { PostLink, PostMedia } from "./types";
 
 export type PhotoKind = "avatar" | "banner";
@@ -35,12 +35,14 @@ export interface CaseSummary {
 
 export interface CaseDetail extends CaseSummary {
   reports: { reason: string; details: string | null; createdAt: string }[];
-  actions: { action: ModAction; rule: number | null; note: string | null; userMessage: string | null; createdAt: string; removedPhotos: PhotoKind[]; removedMedia: ProfilePhoto[] }[];
+  actions: { action: ModAction; rule: number | null; note: string | null; userMessage: string | null; createdAt: string; removedPhotos: PhotoKind[]; removedMedia: ProfilePhoto[];
+             suggested: { action: PenaltyStep["action"]; hours: number | null } | null }[];
   history: {
     voices: number; memberSince: string | null; status: string | null; activeStrikes: number; suspendedUntil: string | null;
     pastDecisions: { action: ModAction; rule: number | null; createdAt: string; removedPhotos: PhotoKind[]; overturned: boolean }[];
   };
-  rules: { position: number; title: string }[];
+  rules: { position: number; title: string; banAtOnce: boolean }[];
+  ladder: Ladder;
 }
 
 export const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
@@ -74,6 +76,20 @@ export function actionLabel(a: { action: ModAction; removedPhotos: PhotoKind[] }
   if (!a.removedPhotos.length) return ACTION_LABEL[a.action];
   const photos = `${photoNames(a.removedPhotos)} removed`;
   return a.action === "remove" ? photos[0]!.toUpperCase() + photos.slice(1) : `${ACTION_LABEL[a.action]} · ${photos}`;
+}
+
+export const HOURS_LABEL: Record<number, string> = { 24: "24 hours", 72: "3 days", 168: "7 days" };
+
+/** "Warn", "Suspend for 3 days" or "Ban from UG". */
+export const stepLabel = (s: { action: PenaltyStep["action"]; hours?: number | null }) =>
+  s.action === "warn" ? "Warn" : s.action === "ban" ? "Ban from UG" : `Suspend for ${HOURS_LABEL[s.hours!]}`;
+
+/** Why the ladder suggests a step. */
+export function stepReason(l: Ladder, rule: { position: number } | undefined): string {
+  if (rule) return `Breaking rule ${rule.position} means a ban at once.`;
+  const had = l.strikes === 0 ? "They had no active strikes when they posted this."
+    : `They already had ${l.strikes} active ${l.strikes === 1 ? "strike" : "strikes"} when they posted this.`;
+  return l.laterStrikes ? `${had} ${l.laterStrikes} given since ${l.laterStrikes === 1 ? "doesn't" : "don't"} count, because they hadn't been warned yet.` : had;
 }
 
 /** Priority as docs/08 describes it. */

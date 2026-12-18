@@ -1,10 +1,10 @@
 import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { MOD_ACTIONS, SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shared";
+import { MOD_ACTIONS, SUSPENSION_HOURS, departsFromLadder, modActionSchema, suggestedStep, type ModAction } from "@voiceap/shared";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { actionLabel, lookingLabel, photoNames, priority, reasonLabel, reportsLabel, type CaseDetail } from "../../lib/moderation";
+import { HOURS_LABEL, actionLabel, lookingLabel, photoNames, priority, reasonLabel, reportsLabel, stepLabel, stepReason, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
@@ -20,7 +20,6 @@ const CHOICE_LABEL: Record<ModAction, string> = {
   suspend: "Suspend posting",
   ban: "Ban from UG",
 };
-const HOURS_LABEL: Record<number, string> = { 24: "24 hours", 72: "3 days", 168: "7 days" };
 
 function Chip({ label, on, onPress, danger, checkbox }: { label: string; on: boolean; onPress: () => void; danger?: boolean; checkbox?: boolean }) {
   const t = useTheme();
@@ -67,9 +66,14 @@ function CaseScreen() {
   const chosen = action && action !== "no_action" ? photos.filter((p) => removePhotos.includes(p.id)) : [];
   const pr = priority(c.severity);
   const h = c.history;
+  const banRule = c.rules.find((r) => r.position === rule && r.banAtOnce);
+  const step = suggestedStep(c.ladder, !!banRule);
+  const departs = action !== null && departsFromLadder({ action, suspensionHours: hours }, step);
 
   function submit() {
     if (!isPost && action === "remove" && !chosen.length) { setError("Choose which photo to remove"); return; }
+    if (action === "suspend" && !hours) { setError("Choose how long"); return; }
+    if (departs && !note.trim()) { setError("Say why you're not using the suggested step"); return; }
     const input = { action, rule: action === "no_action" ? undefined : rule, suspensionHours: action === "suspend" ? hours : undefined,
                     userMessage: userMessage.trim() || undefined, note: note.trim() || undefined, removePhotos: chosen.map((p) => p.id) };
     const parsed = modActionSchema.safeParse(input);
@@ -168,6 +172,7 @@ function CaseScreen() {
               <View key={i} style={{ paddingHorizontal: 16, gap: 4 }}>
                 <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.semibold }}>{actionLabel(a)}{a.rule ? ` · rule ${a.rule}` : ""}</Text>
                 {a.userMessage ? <Text style={{ color: t.ink, fontSize: 14 }}>To the author: "{a.userMessage}"</Text> : null}
+                {a.suggested ? <Text style={{ color: t.muted, fontSize: 14 }}>Suggested: {stepLabel(a.suggested)}</Text> : null}
                 {a.note ? <Text style={{ color: t.muted, fontSize: 14 }}>Note: {a.note}</Text> : null}
                 {a.removedMedia.length ? <View style={{ marginTop: 8 }}><ProfilePhotos photos={a.removedMedia} /></View> : null}
               </View>
@@ -177,8 +182,14 @@ function CaseScreen() {
           <>
           <SectionTitle>Your decision</SectionTitle>
           <View style={{ paddingHorizontal: 16 }}>
+            {step ? (
+              <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: 12, padding: 12, gap: 4, marginBottom: 14 }}>
+                <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>If a rule was broken: {stepLabel(step)}</Text>
+                <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>{stepReason(c.ladder, banRule)} You decide.</Text>
+              </View>
+            ) : null}
             <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {choices.map((a) => <Chip key={a} label={choiceLabel(a)} on={a === action} danger={a === "ban"} onPress={() => { setAction(a); setError(null); }} />)}
+              {choices.map((a) => <Chip key={a} label={choiceLabel(a)} on={a === action} danger={a === "ban"} onPress={() => { setAction(a); if (a === "suspend" && !hours && step?.action === "suspend") setHours(step.hours); setError(null); }} />)}
             </View>
             {action && action !== "no_action" ? (
               <>
@@ -212,7 +223,8 @@ function CaseScreen() {
             ) : null}
             {action ? (
               <>
-                <Field label="Note for other moderators (optional)" value={note} onChangeText={setNote} multiline maxLength={1000} style={{ height: 72, paddingTop: 12, textAlignVertical: "top" }} />
+                <Field label={departs ? "Why not the suggested step?" : "Note for other moderators (optional)"}
+                  hint={departs ? <Text style={{ color: t.muted, fontSize: 13 }}>Only moderators see this.</Text> : undefined} value={note} onChangeText={setNote} multiline maxLength={1000} style={{ height: 72, paddingTop: 12, textAlignVertical: "top" }} />
                 <ErrorBox message={error} />
                 <View style={{ marginTop: 18 }}><Button title="Save decision" onPress={submit} loading={busy} /></View>
               </>
