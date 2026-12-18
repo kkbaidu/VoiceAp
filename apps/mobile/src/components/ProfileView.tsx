@@ -9,26 +9,34 @@ import { font, useTheme } from "../lib/theme";
 import { FeedList } from "./FeedList";
 import { Icon } from "./Icon";
 import { Avatar, Badge, Button, Loading, Screen } from "./ui";
+import { Sheet } from "./Sheet";
+import { confirmBlock, mute, openReport, unblock, unmute } from "../lib/safety";
 
 /** A profile header with the person's voices below it. Used by the Profile tab and by /profile/[handle]. */
 export function ProfileView({ handle, showBack }: { handle: string; showBack: boolean }) {
   const t = useTheme();
-  const { me, signOut } = useAuth();
+  const { me } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
   const [p, setP] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const voices = useFeed(`/communities/ug/users/${encodeURIComponent(handle)}/posts`);
 
   const { refresh } = voices;
-  useFocusEffect(useCallback(() => {
+  const loadProfile = useCallback(() => {
     api<{ data: Profile }>("GET", `/users/${encodeURIComponent(handle)}`)
       .then((r) => setP(r.data))
       .catch((e) => setError(e instanceof ApiError ? e.message : "Couldn't load this profile."));
+  }, [handle]);
+  useFocusEffect(useCallback(() => {
+    loadProfile();
     refresh();
   }, [handle])); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <Screen><Text style={{ color: t.muted, textAlign: "center", padding: 32 }}>{error}</Text></Screen>;
   if (!p) return <Loading />;
   const isMe = me?.id === p.id;
+  const blockedEitherWay = p.blockedByViewer || p.blocksViewer;
+  const after = (ok: boolean) => { if (ok) { loadProfile(); refresh(); } };
   const ugBadge = p.badges.find((b) => b.community === "ug");
 
   async function toggleFollow() {
@@ -58,9 +66,23 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
             <Avatar name={p.displayName} seed={p.id} size={72} />
           </View>
           {isMe ? (
-            <Button compact title="Sign out" variant="outline" onPress={signOut} />
+            <Button compact title="Settings" variant="outline" onPress={() => router.push("/settings")} />
           ) : (
-            <Button compact title={p.followedByViewer ? "Following" : "Follow"} variant={p.followedByViewer ? "outline" : "primary"} onPress={toggleFollow} />
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`More options for @${p.handle}`}
+                onPress={() => setMenuOpen(true)}
+                style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: t.inputBorder, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}
+              >
+                <Icon name="more" size={18} color={t.ink} />
+              </Pressable>
+              {p.blockedByViewer ? (
+                <Button compact title="Unblock" variant="outline" onPress={async () => after(await unblock(p))} />
+              ) : p.blocksViewer ? null : (
+                <Button compact title={p.followedByViewer ? "Following" : "Follow"} variant={p.followedByViewer ? "outline" : "primary"} onPress={toggleFollow} />
+              )}
+            </View>
           )}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
@@ -80,13 +102,43 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
           <Text style={{ color: t.muted, fontSize: 15 }}><Text style={{ color: t.ink, fontWeight: font.heavy }}>{p.followerCount}</Text> {p.followerCount === 1 ? "Follower" : "Followers"}</Text>
         </View>
       </View>
-      <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy, paddingHorizontal: 16, marginTop: 18 }}>Voices</Text>
+      {p.mutedByViewer && !blockedEitherWay ? (
+        <Text style={{ color: t.muted, fontSize: 14, paddingHorizontal: 16, marginTop: 12 }}>You muted @{p.handle}. Their voices don't show in your feeds.</Text>
+      ) : null}
+      {blockedEitherWay ? null : (
+        <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy, paddingHorizontal: 16, marginTop: 18 }}>Voices</Text>
+      )}
     </View>
   );
 
+  const menu = (
+    <Sheet
+      visible={menuOpen}
+      onClose={() => setMenuOpen(false)}
+      options={[
+        { label: `Report @${p.handle}`, icon: "flag", onPress: () => openReport({ type: "user", id: p.id, author: p }) },
+        p.mutedByViewer
+          ? { label: `Unmute @${p.handle}`, icon: "unmute", onPress: async () => after(await unmute(p)) }
+          : { label: `Mute @${p.handle}`, icon: "mute", onPress: async () => after(await mute(p)) },
+        p.blockedByViewer
+          ? { label: `Unblock @${p.handle}`, icon: "block", onPress: async () => after(await unblock(p)) }
+          : { label: `Block @${p.handle}`, icon: "block", destructive: true, onPress: async () => after(await confirmBlock(p)) },
+      ]}
+    />
+  );
+
+  const blockedNotice = p.blockedByViewer
+    ? `You blocked @${p.handle}. You won't see their voices, and they can't follow or reply to you.`
+    : `@${p.handle} blocked you. You can't see their voices or follow them.`;
+
   return (
     <Screen edges={["top"]}>
-      <FeedList feed={voices} header={header} empty={isMe ? "You haven't posted yet. Tap Home, then + to share your first voice." : `@${p.handle} hasn't posted in UG yet.`} />
+      {menu}
+      <FeedList
+        feed={blockedEitherWay ? { ...voices, posts: [], state: "ready", error: null } : voices}
+        header={header}
+        empty={blockedEitherWay ? blockedNotice : isMe ? "You haven't posted yet. Tap Home, then + to share your first voice." : `@${p.handle} hasn't posted in UG yet.`}
+      />
     </Screen>
   );
 }

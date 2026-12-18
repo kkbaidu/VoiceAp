@@ -359,9 +359,11 @@ erDiagram
         uuid community_id FK
         text target_type
         uuid target_id
+        uuid target_user_id FK "author or reported person"
         text status "open | in_review | resolved"
         int severity "1-5, from reason + classifier"
         int report_count
+        bool auto_hidden "hidden on a severity-5 report (ADR-0015)"
         uuid assigned_to FK
         timestamptz opened_at
         timestamptz resolved_at

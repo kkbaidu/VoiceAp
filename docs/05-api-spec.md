@@ -50,8 +50,9 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`). **Built:** all of the person's visible voices, no `tab` yet; viewer must be a member |
 | POST / DELETE | `/users/{id}/follow` | Follow / unfollow |
 | GET | `/users/{id}/followers` · `/users/{id}/following` | Lists |
-| POST / DELETE | `/users/{id}/block` · `/users/{id}/mute` | Block / mute |
-| GET / POST / DELETE | `/me/muted-words` | Muted words |
+| POST / DELETE | `/users/{id}/block` · `/users/{id}/mute` | Block / mute. Mute takes `{ days?: 1\|7\|30 }`. **Built.** Blocking removes follows both ways and works in both directions; `GET /users/{handle}` returns `blockedByViewer`, `blocksViewer`, `mutedByViewer` |
+| GET | `/me/blocks` · `/me/mutes` | People you blocked / muted. **Built** |
+| GET / POST / DELETE | `/me/muted-words` | Muted words: `{ phrase, days? }`, whole-word match, any case, up to 200. **Built** (`DELETE /me/muted-words/{id}`) |
 
 ### 2.4 Posts
 | Method | Path | Description |
@@ -102,10 +103,10 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.9 Safety & moderation
 | Method | Path | Description | Who |
 |--------|------|-------------|-----|
-| POST | `/reports` | `{ target_type, target_id, reason, details }` | Any member |
-| GET | `/communities/{slug}/mod/cases?status=` | Moderation queue | Moderators |
-| GET | `/mod/cases/{id}` | Case detail with reports, content, author history | Moderators |
-| POST | `/mod/cases/{id}/actions` | `{ action, rule_ref, note, user_message, duration? }` | Moderators |
+| POST | `/reports` | `{ targetType: post\|user, targetId, reason, details?, community? }`; reasons and severities in `REPORT_REASONS` (shared). Severity-5 reports hide the voice at once ([ADR-0015](adr/0015-auto-hide-on-severe-reports.md)). 20 per hour. **Built** | Any member |
+| GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. **Built** | Moderators |
+| GET | `/mod/cases/{id}` | Case detail: content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
+| POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168 }`. A rule is required except for `no_action`. The author gets a `moderation` notification. **Built** | Moderators |
 | GET / POST | `/communities/{slug}/mod/members/{user}` | Member lookup, sanctions | Moderators |
 | POST | `/appeals` | Appeal an action | Affected user |
 | GET / PATCH | `/communities/{slug}/settings` | Verifiers, rules, theme | Community admins |

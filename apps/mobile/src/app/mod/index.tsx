@@ -1,0 +1,89 @@
+import { useCallback, useState } from "react";
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { api, ApiError } from "../../lib/api";
+import { timeAgo } from "../../lib/auth";
+import { ACTION_LABEL, priority, reasonLabel, type CaseSummary } from "../../lib/moderation";
+import { font, useTheme } from "../../lib/theme";
+import { MembersOnly } from "../../components/Guard";
+import { PageHeader } from "../../components/ListRow";
+import { BackButton, Screen } from "../../components/ui";
+
+/** The moderation queue: most severe first, then oldest (docs/08 §2). */
+function Queue() {
+  const t = useTheme();
+  const [status, setStatus] = useState<"open" | "resolved">("open");
+  const [cases, setCases] = useState<CaseSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async (s = status) => {
+    setError(null);
+    try {
+      const r = await api<{ data: CaseSummary[] }>("GET", `/communities/ug/mod/cases?status=${s}`);
+      setCases(r.data);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Couldn't load the queue.");
+    }
+  }, [status]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  return (
+    <Screen edges={["top"]}>
+      <PageHeader title="Moderation" back={<BackButton />} />
+      <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.line }}>
+        {(["open", "resolved"] as const).map((s) => {
+          const on = s === status;
+          return (
+            <Pressable key={s} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setStatus(s); setCases(null); load(s); }}
+              style={{ flex: 1, alignItems: "center", paddingVertical: 14 }}>
+              <Text style={{ color: on ? t.ink : t.muted, fontSize: 15, fontWeight: on ? font.heavy : font.semibold }}>{s === "open" ? "To review" : "Resolved"}</Text>
+              {on ? <View style={{ position: "absolute", bottom: 0, width: 56, height: 4, borderRadius: 2, backgroundColor: t.primary }} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      <FlatList
+        data={cases ?? []}
+        keyExtractor={(c) => c.id}
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={t.primary} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+        ListEmptyComponent={
+          cases === null && !error ? <ActivityIndicator style={{ marginTop: 40 }} color={t.primary} />
+          : <Text style={{ color: t.muted, fontSize: 15, textAlign: "center", padding: 32 }}>{error ?? (status === "open" ? "Nothing to review. Nice." : "No resolved cases yet.")}</Text>
+        }
+        renderItem={({ item: c }) => {
+          const pr = priority(c.severity);
+          const reasons = (c.reasons ?? []).map((r) => reasonLabel(r.reason)).join(", ");
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${pr.label}. ${c.target.type === "post" ? "Voice" : "Account"} by @${c.target.user.handle}. ${c.reportCount} ${c.reportCount === 1 ? "report" : "reports"}: ${reasons}`}
+              onPress={() => router.push(`/mod/${c.id}`)}
+              style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: pr.urgent ? t.danger : c.severity >= 3 ? t.note : t.surface }}>
+                  <Text style={{ color: pr.urgent ? "#FFFFFF" : c.severity >= 3 ? t.noteInk : t.muted, fontSize: 12, fontWeight: font.heavy }}>{pr.label}</Text>
+                </View>
+                {c.autoHidden && c.status === "open" ? <Text style={{ color: t.muted, fontSize: 12 }}>Hidden until reviewed</Text> : null}
+                <Text style={{ color: t.muted, fontSize: 13, marginLeft: "auto" }}>{timeAgo(c.status === "open" ? c.openedAt : c.resolvedAt ?? c.openedAt)}</Text>
+              </View>
+              <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>
+                {c.target.type === "post" ? "Voice" : "Account"} · {c.target.user.displayName} @{c.target.user.handle}
+              </Text>
+              {c.target.post ? <Text numberOfLines={2} style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{c.target.post.body}</Text> : null}
+              <Text style={{ color: t.muted, fontSize: 13 }}>
+                {c.reportCount} {c.reportCount === 1 ? "report" : "reports"}: {reasons}
+                {c.status === "resolved" && c.target.post ? ` · ${c.target.post.state === "removed" ? ACTION_LABEL.remove : "Voice " + c.target.post.state}` : ""}
+              </Text>
+            </Pressable>
+          );
+        }}
+      />
+    </Screen>
+  );
+}
+
+export default function Page() {
+  return <MembersOnly><Queue /></MembersOnly>;
+}

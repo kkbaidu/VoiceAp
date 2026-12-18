@@ -13,9 +13,11 @@ interface Props {
   onLike: (post: Post) => void;
   /** Bigger text and no tap-through, for the top of a thread. */
   focused?: boolean;
+  /** Opens the "…" menu (report, mute, block, delete). */
+  onMore?: (post: Post) => void;
 }
 
-export const PostRow = memo(function PostRow({ post, onLike, focused }: Props) {
+export const PostRow = memo(function PostRow({ post, onLike, focused, onMore }: Props) {
   const t = useTheme();
   const a = post.author;
   return (
@@ -26,6 +28,17 @@ export const PostRow = memo(function PostRow({ post, onLike, focused }: Props) {
         <Avatar name={a.displayName} seed={a.id} />
       </Pressable>
       <View style={{ flex: 1, minWidth: 0 }}>
+        {onMore ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`More options for this voice by @${a.handle}`}
+            hitSlop={10}
+            onPress={() => onMore(post)}
+            style={{ position: "absolute", right: -6, top: -4, zIndex: 1, padding: 4 }}
+          >
+            <Icon name="more" size={18} color={t.muted} />
+          </Pressable>
+        ) : null}
         <Pressable
           disabled={focused}
           accessibilityRole={focused ? undefined : "button"}
@@ -34,7 +47,7 @@ export const PostRow = memo(function PostRow({ post, onLike, focused }: Props) {
           onPress={() => router.push(`/post/${post.id}`)}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingRight: onMore ? 24 : 0 }}>
             <Text numberOfLines={1} style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy, flexShrink: 1 }}>{a.displayName}</Text>
             <Badge affiliation={a.affiliation} />
             <Text numberOfLines={1} style={{ color: t.muted, fontSize: 15, flexShrink: 2 }}>@{a.handle} · {timeAgo(post.createdAt)}</Text>

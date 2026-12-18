@@ -8,6 +8,7 @@ import { parse } from "../lib/validate.js";
 import { newId } from "../lib/ids.js";
 import { requireMember } from "../lib/membership.js";
 import { notify, unnotify } from "../lib/notify.js";
+import { feedFilters, isBlockedEitherWay, notBlocked, requireCanAct } from "../lib/safety.js";
 
 type Params = { slug: string };
 type IdParams = { id: string };
@@ -47,6 +48,7 @@ async function loadPostForMember(ctx: Ctx, viewer: string, postId: string) {
   } catch {
     throw notFound("That voice"); // don't reveal posts in communities you're not in
   }
+  if (await isBlockedEitherWay(ctx.sql, viewer, p.author_id)) throw notFound("That voice");
   return p;
 }
 
@@ -57,6 +59,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     const userId = await ctx.requireUser(req);
     const input = parse(createPostSchema, req.body);
     const community = await requireMember(sql, userId, req.params.slug, ctx.now(), { mustAcceptRules: true });
+    await requireCanAct(sql, userId, community.id, ctx.now(), { posting: true });
 
     const id = newId();
     let replyNotice: { recipientId: string } | null = null;
@@ -66,7 +69,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
         const [parent] = await tx<{ id: string; root_id: string | null; author_id: string }[]>`
           SELECT id, root_id, author_id FROM posts WHERE id = ${input.replyToId} AND community_id = ${community.id}
             AND deleted_at IS NULL AND moderation_state = 'visible' FOR UPDATE`;
-        if (!parent) throw notFound("The voice you're replying to");
+        if (!parent || (await isBlockedEitherWay(tx, userId, parent.author_id))) throw notFound("The voice you're replying to");
         rootId = parent.root_id ?? parent.id;
         await tx`UPDATE posts SET reply_count = reply_count + 1 WHERE id = ${parent.id}`;
         replyNotice = { recipientId: parent.author_id };
@@ -97,6 +100,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     const rows = await sql<{ id: string }[]>`
       ${selectPosts(sql, userId)}
       WHERE p.community_id = ${community.id} AND p.kind = 'original' AND ${visible(sql)}
+        AND ${feedFilters(sql, userId, ctx.now())}
         ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
     return page(rows, limit);
@@ -111,6 +115,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
       ${selectPosts(sql, userId)}
       WHERE p.community_id = ${community.id} AND ${visible(sql)}
         AND (p.author_id = ${userId} OR p.author_id IN (SELECT followee_id FROM follows WHERE follower_id = ${userId}))
+        AND ${feedFilters(sql, userId, ctx.now())}
         ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
     return page(rows, limit);
@@ -132,7 +137,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     await loadPostForMember(ctx, userId, id);
     const rows = await sql<{ id: string }[]>`
       ${selectPosts(sql, userId)}
-      WHERE p.reply_to_id = ${id} AND ${visible(sql)} ${cursor ? sql`AND p.id > ${cursor}` : sql``}
+      WHERE p.reply_to_id = ${id} AND ${visible(sql)} AND ${notBlocked(sql, userId)} ${cursor ? sql`AND p.id > ${cursor}` : sql``}
       ORDER BY p.id ASC LIMIT ${limit + 1}`;
     const [post] = await sql`${selectPosts(sql, userId)} WHERE p.id = ${id}`;
     return { data: { post, replies: page(rows, limit) } };
@@ -151,6 +156,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     const userId = await ctx.requireUser(req);
     const { id } = parse(idParams, req.params);
     const post = await loadPostForMember(ctx, userId, id);
+    await requireCanAct(sql, userId, post.community_id, ctx.now());
     const row = await sql.begin(async (tx) => {
       const inserted = await tx`INSERT INTO likes (user_id, post_id) VALUES (${userId}, ${id}) ON CONFLICT DO NOTHING RETURNING post_id`;
       const [r] = await tx<{ likeCount: number }[]>`

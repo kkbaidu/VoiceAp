@@ -9,7 +9,8 @@
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mod:role": "tsx --env-file=.env src/db/set-role.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

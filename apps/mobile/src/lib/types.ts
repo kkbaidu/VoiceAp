@@ -44,6 +44,7 @@ export interface Membership {
   shortName: string;
   affiliation: Affiliation;
   status: string;
+  role: "member" | "moderator" | "admin";
   expiresAt: string | null;
   rulesAccepted: boolean;
 }
@@ -57,5 +58,15 @@ export interface Profile {
   followerCount: number;
   followingCount: number;
   followedByViewer: boolean;
+  blockedByViewer: boolean;
+  blocksViewer: boolean;
+  mutedByViewer: boolean;
   badges: { community: string; affiliation: Affiliation }[];
+}
+
+export interface PersonLite {
+  id: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
 }

@@ -66,6 +66,14 @@ Block, mute, mute words, restrict replies on your post (everyone / people you fo
 ### 2.4 Self-harm & crisis
 If a post signals self-harm risk: show the poster supportive resources (UG Counselling and Placement Centre and national helplines — **verify current numbers before launch**), alert a trained moderator, never trend the post.
 
+## 2.5 As built (MVP, Dec 2026)
+- **User tools:** report (voice or person, 12 reasons), block (both ways, removes follows, stops notifications), mute (forever or 1/7/30 days), muted words (whole words, any case, hashtags too). Restrict/hide replies and "Why am I seeing this?" are not built yet.
+- **Cases:** one open case per voice or person; severity from the reason; a severity-5 report hides the voice at once ([ADR-0015](adr/0015-auto-hide-on-severe-reports.md)).
+- **Moderator queue** is in the app for now (Settings → Moderation queue, only for moderators), not a separate web console. Decisions: clear, remove, warn, suspend (24 h / 3 days / 7 days), ban. Each needs a rule; the author gets a notice with the rule and an optional message; moderators and reporters stay anonymous; every decision is in `audit_log`.
+- **Rate limits:** new members 20 voices a day in their first week (300 after), 50 follows an hour, 20 reports an hour.
+- **Making moderators:** `pnpm mod:role <handle> moderator` (audit-logged).
+- **Not built yet, needed before the pilot:** appeals (each notice must say how to appeal), text/image classifiers and keyword lists, CSAM hash-matching, self-harm resources (the report screen shows 112 as a placeholder: verify numbers and add UG Counselling contacts), a strike ladder that escalates automatically, and a web console for moderators at a desk.
+
 ## 3. Legal considerations (Ghana) — get a lawyer to confirm
 
 > This is orientation, not legal advice. Book a session with a Ghanaian lawyer (some university law clinics help student founders) before public launch.

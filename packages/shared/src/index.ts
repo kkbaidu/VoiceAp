@@ -79,6 +79,8 @@ export type ApiErrorCode =
   | "code_expired"
   | "too_many_attempts"
   | "rate_limited"
+  | "suspended"
+  | "blocked"
   | "internal_error";
 
 const HASHTAG_RE = /(?:^|[^\p{L}\p{N}_])#([\p{L}\p{N}_]{1,50})/gu;
@@ -115,3 +117,62 @@ export function splitHashtags(text: string): { text: string; tag?: string }[] {
   if (last < text.length) parts.push({ text: text.slice(last) });
   return parts;
 }
+
+
+// ── Safety (docs/08) ────────────────────────────────────────────────────────
+
+/**
+ * Report reasons in the order people see them. Severity sets queue priority (docs/08 §2):
+ * 5 hides the voice at once until a moderator reviews it; 3–4 are priority (target < 1 h); 1–2 standard (< 24 h).
+ */
+export const REPORT_REASONS = [
+  { id: "harassment", label: "Harassment or bullying", hint: "Attacking, insulting or targeting someone", severity: 3 },
+  { id: "hate", label: "Hate", hint: "Attacks on ethnicity, religion, gender, disability or origin", severity: 4 },
+  { id: "threat", label: "Threat of violence", hint: "Threatening to hurt someone or a group", severity: 5 },
+  { id: "self_harm", label: "Suicide or self-harm", hint: "Someone may be at risk", severity: 5 },
+  { id: "child_safety", label: "Child sexual content", hint: "Sexual content involving anyone under 18", severity: 5 },
+  { id: "sexual", label: "Sexual content", hint: "Nudity or sexual content", severity: 4 },
+  { id: "privacy", label: "Private information", hint: "Phone numbers, addresses, private chats or photos shared without consent", severity: 4 },
+  { id: "impersonation", label: "Pretending to be someone", hint: "A fake account of a person, office or organisation", severity: 2 },
+  { id: "academic_fraud", label: "Exam leak or cheating", hint: "Leaked papers, cheating services or fake results", severity: 2 },
+  { id: "misinformation", label: "False or misleading", hint: "Fake official notices or false claims", severity: 2 },
+  { id: "spam", label: "Spam or scam", hint: "Ads, scams, repeated posts", severity: 1 },
+  { id: "other", label: "Something else", hint: "Breaks a community rule in another way", severity: 1 },
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
+const reasonIds = REPORT_REASONS.map((r) => r.id) as [ReportReason, ...ReportReason[]];
+
+export const reportSchema = z.object({
+  targetType: z.enum(["post", "user"]),
+  targetId: z.uuid("Not a valid id"),
+  reason: z.enum(reasonIds, "Choose a reason"),
+  details: z.string().trim().max(500, "Keep details under 500 characters").optional(),
+  community: z.string().default("ug"),
+});
+
+/** Muting lasts forever unless `days` is given. */
+export const muteSchema = z.object({ days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional() });
+
+export const mutedWordSchema = z.object({
+  phrase: z.string().trim().min(1, "Enter a word or phrase").max(50, "Keep it under 50 characters"),
+  days: z.union([z.literal(1), z.literal(7), z.literal(30)]).optional(),
+});
+
+export const MOD_ACTIONS = ["no_action", "remove", "warn", "suspend", "ban"] as const;
+export type ModAction = (typeof MOD_ACTIONS)[number];
+export const SUSPENSION_HOURS = [24, 72, 168] as const;
+
+/**
+ * A moderator's decision on a case. On a post case, warn/suspend/ban also remove the voice.
+ * Every action except no_action must say which rule was broken (docs/08 §1.2).
+ */
+export const modActionSchema = z
+  .object({
+    action: z.enum(MOD_ACTIONS),
+    rule: z.number().int().min(1).optional(),
+    userMessage: z.string().trim().max(500).optional(),
+    note: z.string().trim().max(1000).optional(),
+    suspensionHours: z.union([z.literal(24), z.literal(72), z.literal(168)]).optional(),
+  })
+  .refine((a) => a.action === "no_action" || a.rule !== undefined, { message: "Choose the rule that was broken", path: ["rule"] })
+  .refine((a) => a.action !== "suspend" || a.suspensionHours !== undefined, { message: "Choose how long", path: ["suspensionHours"] });

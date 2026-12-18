@@ -2,20 +2,19 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { api, ApiError } from "../../lib/api";
-import { useAuth } from "../../lib/auth";
 import { likeOptimistically, useFeed } from "../../lib/useFeed";
 import type { Post } from "../../lib/types";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { FeedList } from "../../components/FeedList";
 import { PostRow } from "../../components/PostRow";
+import { PostMenu } from "../../components/PostMenu";
 import { BackButton, Screen } from "../../components/ui";
 
 interface ThreadRes { data: { post: Post; replies: { data: Post[]; nextCursor: string | null } } }
 
 function Thread() {
   const t = useTheme();
-  const { me } = useAuth();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [post, setPost] = useState<Post | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,14 +31,17 @@ function Thread() {
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  async function remove() {
-    await api("DELETE", `/posts/${id}`).catch(() => {});
-    router.back();
-  }
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const header = post ? (
     <View>
-      <PostRow post={post} focused onLike={(p) => likeOptimistically(p, setPost as (p: Post) => void)} />
+      <PostRow post={post} focused onLike={(p) => likeOptimistically(p, setPost as (p: Post) => void)} onMore={() => setMenuOpen(true)} />
+      <PostMenu
+        post={menuOpen ? post : null}
+        onClose={() => setMenuOpen(false)}
+        onHideAuthor={() => router.back()}
+        onDeleted={() => router.back()}
+      />
       <View style={{ flexDirection: "row", gap: 12, padding: 16, borderBottomWidth: 1, borderBottomColor: t.line }}>
         <Pressable
           accessibilityRole="button"
@@ -48,11 +50,6 @@ function Thread() {
         >
           <Text style={{ color: t.muted, fontSize: 15 }}>Post your reply</Text>
         </Pressable>
-        {me?.id === post.author.id ? (
-          <Pressable accessibilityRole="button" onPress={remove} style={{ height: 44, justifyContent: "center", paddingHorizontal: 8 }}>
-            <Text style={{ color: t.danger, fontSize: 15, fontWeight: font.semibold }}>Delete</Text>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   ) : null;

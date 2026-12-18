@@ -2,31 +2,47 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Ctx } from "../app.js";
 import { parse } from "../lib/validate.js";
+import { notBlocked, notMutedAuthor } from "../lib/safety.js";
 import { cursorSchema, page } from "./posts.js";
 
 export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
 
+  /**
+   * What the recipient should see: nothing from people they blocked/muted (or who blocked them),
+   * and nothing about voices that are gone or in communities they've left.
+   * Moderation notices have no actor and always show, even about removed voices.
+   */
+  const shown = (userId: string) => sql`
+    n.recipient_id = ${userId}
+    AND (n.actor_id IS NULL OR (${notBlocked(sql, userId, sql`n.actor_id`)} AND ${notMutedAuthor(sql, userId, ctx.now(), sql`n.actor_id`)}))
+    AND (n.type = 'moderation' OR n.post_id IS NULL OR EXISTS (
+          SELECT 1 FROM posts p JOIN memberships m ON m.community_id = p.community_id
+          WHERE p.id = n.post_id AND p.deleted_at IS NULL AND p.moderation_state = 'visible'
+            AND m.user_id = ${userId} AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ${ctx.now()})))`;
+
   app.get("/notifications", async (req) => {
     const userId = await ctx.requireUser(req);
     const { cursor, limit } = parse(cursorSchema, req.query);
-    // Only notifications about content the user can still see: deleted or hidden voices drop out,
-    // and so do voices in communities they're no longer an active member of.
     const rows = await sql<{ id: string }[]>`
       SELECT n.id, n.type, n.read_at IS NOT NULL AS read, n.created_at AS "createdAt",
-             json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url) AS actor,
+             CASE WHEN pr.user_id IS NULL THEN NULL
+                  ELSE json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url) END AS actor,
              CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', left(p.body, 140), 'replyToId', p.reply_to_id) END AS post,
+             CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object(
+               'action', a.action, 'message', a.user_message,
+               'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
+               'endsAt', (SELECT s.ends_at FROM sanctions s WHERE s.action_id = a.id AND s.kind = 'suspension' LIMIT 1)) END AS moderation,
              c.slug AS "communitySlug"
       FROM notifications n
-      JOIN profiles pr ON pr.user_id = n.actor_id
-      JOIN users au ON au.id = n.actor_id AND au.status = 'active'
+      LEFT JOIN profiles pr ON pr.user_id = n.actor_id
       LEFT JOIN posts p ON p.id = n.post_id
+      LEFT JOIN moderation_actions a ON a.id = n.action_id
+      LEFT JOIN community_rules r ON r.id = a.rule_id
       LEFT JOIN communities c ON c.id = n.community_id
-      WHERE n.recipient_id = ${userId}
+      WHERE ${shown(userId)}
+        AND (n.actor_id IS NULL OR EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active'))
         ${cursor ? sql`AND n.id < ${cursor}` : sql``}
-        AND (n.post_id IS NULL OR (p.deleted_at IS NULL AND p.moderation_state = 'visible'
-             AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = ${userId} AND m.community_id = p.community_id
-                         AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ${ctx.now()}))))
       ORDER BY n.id DESC LIMIT ${limit + 1}`;
     return page(rows, limit);
   });
@@ -34,7 +50,7 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/notifications/unread-count", async (req) => {
     const userId = await ctx.requireUser(req);
     const [r] = await sql<{ count: number }[]>`
-      SELECT count(*)::int AS count FROM notifications WHERE recipient_id = ${userId} AND read_at IS NULL`;
+      SELECT count(*)::int AS count FROM notifications n WHERE ${shown(userId)} AND n.read_at IS NULL`;
     return { data: { count: r!.count } };
   });
 

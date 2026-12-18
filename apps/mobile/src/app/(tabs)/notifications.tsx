@@ -8,17 +8,38 @@ import { font, useTheme } from "../../lib/theme";
 import { Icon, type IconName } from "../../components/Icon";
 import { Avatar, Button, Screen } from "../../components/ui";
 
-interface Notification {
-  id: string;
-  type: "like" | "reply" | "follow";
-  read: boolean;
-  createdAt: string;
-  actor: { id: string; handle: string; displayName: string };
-  post: { id: string; body: string; replyToId: string | null } | null;
+interface Moderation {
+  action: "remove" | "warn" | "suspend" | "ban";
+  message: string | null;
+  rule: { position: number; title: string } | null;
+  endsAt: string | null;
 }
 
-const VERB: Record<Notification["type"], string> = { like: "liked your voice", reply: "replied to your voice", follow: "followed you" };
-const ICON: Record<Notification["type"], IconName> = { like: "heartFill", reply: "reply", follow: "follow" };
+type Notification = {
+  id: string;
+  read: boolean;
+  createdAt: string;
+  post: { id: string; body: string; replyToId: string | null } | null;
+} & (
+  | { type: "like" | "reply" | "follow"; actor: { id: string; handle: string; displayName: string }; moderation: null }
+  | { type: "moderation"; actor: null; moderation: Moderation }
+);
+
+type SocialType = "like" | "reply" | "follow";
+const VERB: Record<SocialType, string> = { like: "liked your voice", reply: "replied to your voice", follow: "followed you" };
+const ICON: Record<SocialType, IconName> = { like: "heartFill", reply: "reply", follow: "follow" };
+
+/** What a moderation notice says: what happened, and which rule (docs/08 §1.2). */
+function moderationText(m: Moderation, aboutPost: boolean): string {
+  const rule = m.rule ? ` for breaking rule ${m.rule.position}, "${m.rule.title}"` : "";
+  const removed = aboutPost ? " Your voice was removed." : "";
+  switch (m.action) {
+    case "remove": return `A UG moderator removed your voice${rule}.`;
+    case "warn": return `You got a warning${rule}.${removed} Repeated breaks can lead to a suspension.`;
+    case "suspend": return `You can't post, reply or like${m.endsAt ? ` until ${new Date(m.endsAt).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}${rule}.${removed}`;
+    case "ban": return `You were banned from VoiceAp UG${rule}.`;
+  }
+}
 
 export default function Notifications() {
   const t = useTheme();
@@ -52,6 +73,7 @@ export default function Notifications() {
   }
 
   const open = (n: Notification) => {
+    if (n.type === "moderation") return; // the notice says it all; the voice is gone
     if (n.type === "follow" || !n.post) router.push(`/profile/${n.actor.handle}`);
     else router.push(`/post/${n.post.id}`);
   };
@@ -71,7 +93,23 @@ export default function Notifications() {
           : error ? <View style={{ padding: 24, gap: 12 }}><Text style={{ color: t.muted, textAlign: "center" }}>{error}</Text><Button title="Try again" variant="outline" onPress={load} /></View>
           : <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22, textAlign: "center", padding: 32 }}>When people like, reply to or follow you, you'll see it here.</Text>
         }
-        renderItem={({ item: n }) => (
+        renderItem={({ item: n }) => n.type === "moderation" ? (
+          <View
+            accessible
+            accessibilityLabel={`${n.read ? "" : "New. "}Notice from UG moderators. ${moderationText(n.moderation, !!n.post)}${n.moderation.message ? ` Message: ${n.moderation.message}` : ""}${n.post ? ` Your voice: ${n.post.body}` : ""}`}
+            style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: n.read ? t.bg : t.tint }}
+          >
+            <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}>
+              <Icon name="shield" size={24} color={t.danger} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+              <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>UG moderators · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
+              <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{moderationText(n.moderation, !!n.post)}</Text>
+              {n.moderation.message ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, fontStyle: "italic" }}>"{n.moderation.message}"</Text> : null}
+              {n.post ? <Text numberOfLines={3} style={{ color: t.muted, fontSize: 14, lineHeight: 20, borderLeftWidth: 3, borderLeftColor: t.line, paddingLeft: 10 }}>{n.post.body}</Text> : null}
+            </View>
+          </View>
+        ) : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${n.read ? "" : "New. "}${n.actor.displayName} ${VERB[n.type]}${n.post ? `: ${n.post.body}` : ""}. ${timeAgo(n.createdAt)} ago`}

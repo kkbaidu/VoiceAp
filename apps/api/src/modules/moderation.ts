@@ -1,0 +1,226 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import { REPORT_REASONS, modActionSchema, reportSchema } from "@voiceap/shared";
+import type { Ctx } from "../app.js";
+import type { Sql } from "../db/client.js";
+import { ApiError, notFound } from "../lib/errors.js";
+import { newId } from "../lib/ids.js";
+import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
+import { notifyModeration } from "../lib/notify.js";
+import { audit, requireUnderReportLimit } from "../lib/safety.js";
+import { parse } from "../lib/validate.js";
+
+const SEVERITY = Object.fromEntries(REPORT_REASONS.map((r) => [r.id, r.severity])) as Record<string, number>;
+/** Reports at this severity hide a voice at once, pending review (docs/08 §2). */
+const AUTO_HIDE_SEVERITY = 5;
+const STRIKE_MONTHS = 6;
+const idParams = z.object({ id: z.uuid("Not a valid id") });
+
+/** Moderators and admins of the community only. */
+async function requireModerator(sql: Sql, userId: string, community: CommunityRow, now: Date) {
+  const [m] = await sql<{ role: string }[]>`
+    SELECT role FROM memberships
+    WHERE user_id = ${userId} AND community_id = ${community.id} AND status = 'active'
+      AND (expires_at IS NULL OR expires_at > ${now})`;
+  if (!m || (m.role !== "moderator" && m.role !== "admin")) {
+    throw new ApiError(403, "forbidden", `Only ${community.short_name} moderators can do this.`);
+  }
+}
+
+/** The reported voice or person, as moderators see it (including hidden and removed voices). */
+const targetJson = (sql: Sql) => sql`
+  json_build_object(
+    'type', mc.target_type,
+    'user', json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url),
+    'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
+              'id', p.id, 'body', p.body, 'createdAt', p.created_at, 'state',
+              CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END)`;
+
+const caseColumns = (sql: Sql) => sql`
+  mc.id, mc.status, mc.severity, mc.report_count AS "reportCount", mc.auto_hidden AS "autoHidden",
+  mc.opened_at AS "openedAt", mc.resolved_at AS "resolvedAt",
+  ${targetJson(sql)} AS target,
+  (SELECT json_agg(json_build_object('reason', x.reason, 'count', x.n) ORDER BY x.n DESC, x.reason)
+     FROM (SELECT reason, count(*)::int AS n FROM reports WHERE case_id = mc.id GROUP BY reason) x) AS reasons`;
+
+const caseFrom = (sql: Sql) => sql`
+  FROM moderation_cases mc
+  JOIN profiles pr ON pr.user_id = mc.target_user_id
+  LEFT JOIN posts p ON mc.target_type = 'post' AND p.id = mc.target_id`;
+
+export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
+  const { sql } = ctx;
+
+  // ── Reporting (any member) ────────────────────────────────────────────────
+  app.post("/reports", async (req, reply) => {
+    const userId = await ctx.requireUser(req);
+    const input = parse(reportSchema, req.body);
+    const community = await requireMember(sql, userId, input.community, ctx.now());
+    await requireUnderReportLimit(sql, userId, ctx.now());
+
+    let targetUserId: string;
+    let postState: string | null = null;
+    if (input.targetType === "post") {
+      const [p] = await sql<{ author_id: string; moderation_state: string }[]>`
+        SELECT author_id, moderation_state FROM posts
+        WHERE id = ${input.targetId} AND community_id = ${community.id} AND deleted_at IS NULL AND moderation_state <> 'removed'`;
+      if (!p) throw notFound("That voice");
+      targetUserId = p.author_id;
+      postState = p.moderation_state;
+    } else {
+      const [u] = await sql`SELECT 1 FROM users WHERE id = ${input.targetId}`;
+      if (!u) throw notFound("That person");
+      targetUserId = input.targetId;
+    }
+    if (targetUserId === userId) throw new ApiError(422, "validation_failed", "You can't report yourself.");
+
+    const severity = SEVERITY[input.reason]!;
+    const now = ctx.now();
+    await sql.begin(async (tx) => {
+      const [c] = await tx<{ id: string }[]>`
+        INSERT INTO moderation_cases (id, community_id, target_type, target_id, target_user_id, severity, opened_at)
+        VALUES (${newId()}, ${community.id}, ${input.targetType}, ${input.targetId}, ${targetUserId}, ${severity}, ${now})
+        ON CONFLICT (community_id, target_type, target_id) WHERE status = 'open'
+        DO UPDATE SET severity = GREATEST(moderation_cases.severity, EXCLUDED.severity)
+        RETURNING id`;
+      const inserted = await tx`
+        INSERT INTO reports (id, reporter_id, community_id, case_id, target_type, target_id, reason, details, created_at)
+        VALUES (${newId()}, ${userId}, ${community.id}, ${c!.id}, ${input.targetType}, ${input.targetId}, ${input.reason},
+                ${input.details || null}, ${now})
+        ON CONFLICT (case_id, reporter_id) DO NOTHING RETURNING 1`;
+      if (inserted.length) await tx`UPDATE moderation_cases SET report_count = report_count + 1 WHERE id = ${c!.id}`;
+
+      if (input.targetType === "post" && severity >= AUTO_HIDE_SEVERITY && postState === "visible") {
+        await tx`UPDATE posts SET moderation_state = 'hidden' WHERE id = ${input.targetId}`;
+        await tx`UPDATE moderation_cases SET auto_hidden = true WHERE id = ${c!.id}`;
+        await audit(tx, { actorId: null, action: "post.auto_hidden", entityType: "post", entityId: input.targetId,
+                          after: { reason: input.reason, caseId: c!.id }, now });
+      }
+    });
+    return reply.status(201).send({ data: { received: true } });
+  });
+
+  // ── Moderator queue ───────────────────────────────────────────────────────
+  app.get<{ Params: { slug: string } }>("/communities/:slug/mod/cases", async (req) => {
+    const userId = await ctx.requireUser(req);
+    const community = await getCommunity(sql, req.params.slug);
+    await requireModerator(sql, userId, community, ctx.now());
+    const { status } = parse(z.object({ status: z.enum(["open", "resolved"]).default("open") }), req.query);
+    const rows = await sql`
+      SELECT ${caseColumns(sql)} ${caseFrom(sql)}
+      WHERE mc.community_id = ${community.id} AND mc.status = ${status}
+      ${status === "open" ? sql`ORDER BY mc.severity DESC, mc.opened_at ASC` : sql`ORDER BY mc.resolved_at DESC`}
+      LIMIT 100`;
+    return { data: rows };
+  });
+
+  async function loadCaseForModerator(userId: string, caseId: string) {
+    const [c] = await sql<{ community_id: string; slug: string; status: string; target_type: string; target_id: string; target_user_id: string; auto_hidden: boolean }[]>`
+      SELECT mc.community_id, c.slug, mc.status, mc.target_type, mc.target_id, mc.target_user_id, mc.auto_hidden
+      FROM moderation_cases mc JOIN communities c ON c.id = mc.community_id WHERE mc.id = ${caseId}`;
+    if (!c) throw notFound("That case");
+    const community = await getCommunity(sql, c.slug);
+    await requireModerator(sql, userId, community, ctx.now());
+    return { ...c, community };
+  }
+
+  // Case detail: the content, every report (reporters stay anonymous), and the person's record here.
+  app.get<{ Params: { id: string } }>("/mod/cases/:id", async (req) => {
+    const userId = await ctx.requireUser(req);
+    const { id } = parse(idParams, req.params);
+    const c = await loadCaseForModerator(userId, id);
+    const now = ctx.now();
+    const strikeSince = new Date(now.getTime() - STRIKE_MONTHS * 30 * 86_400_000);
+    const [detail] = await sql`
+      SELECT ${caseColumns(sql)},
+        (SELECT COALESCE(json_agg(json_build_object('reason', r.reason, 'details', r.details, 'createdAt', r.created_at) ORDER BY r.created_at), '[]')
+           FROM reports r WHERE r.case_id = mc.id) AS reports,
+        (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at) ORDER BY a.created_at), '[]')
+           FROM moderation_actions a LEFT JOIN community_rules ru ON ru.id = a.rule_id WHERE a.case_id = mc.id) AS actions,
+        json_build_object(
+          'voices', (SELECT count(*)::int FROM posts WHERE author_id = mc.target_user_id AND community_id = mc.community_id AND deleted_at IS NULL),
+          'memberSince', (SELECT verified_at FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
+          'status', (SELECT status FROM memberships WHERE user_id = mc.target_user_id AND community_id = mc.community_id),
+          'activeStrikes', (SELECT count(*)::int FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
+                              AND kind IN ('warning','suspension') AND starts_at > ${strikeSince}),
+          'suspendedUntil', (SELECT max(ends_at) FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
+                              AND kind = 'suspension' AND ends_at > ${now}),
+          'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at) ORDER BY a.created_at DESC), '[]')
+                              FROM moderation_actions a JOIN moderation_cases oc ON oc.id = a.case_id
+                              LEFT JOIN community_rules ru ON ru.id = a.rule_id
+                              WHERE oc.target_user_id = mc.target_user_id AND oc.community_id = mc.community_id
+                                AND oc.id <> mc.id AND a.action <> 'no_action')
+        ) AS history,
+        (SELECT json_agg(json_build_object('position', position, 'title', title) ORDER BY position)
+           FROM community_rules WHERE community_id = mc.community_id) AS rules
+      ${caseFrom(sql)} WHERE mc.id = ${id}`;
+    return { data: detail };
+  });
+
+  /**
+   * A decision on an open case (docs/08 §1.2). On a post case, warn/suspend/ban also remove the voice.
+   * The author is told which rule; the moderator stays anonymous; everything is audit-logged.
+   */
+  app.post<{ Params: { id: string } }>("/mod/cases/:id/actions", async (req, reply) => {
+    const userId = await ctx.requireUser(req);
+    const { id } = parse(idParams, req.params);
+    const input = parse(modActionSchema, req.body);
+    const c = await loadCaseForModerator(userId, id);
+    if (c.status !== "open") throw new ApiError(422, "validation_failed", "This case has already been resolved.");
+    if (c.target_user_id === userId) throw new ApiError(403, "forbidden", "Another moderator must handle reports about you.");
+    if (input.action === "remove" && c.target_type !== "post") {
+      throw new ApiError(422, "validation_failed", "Only voices can be removed. Choose warn, suspend or ban for a person.");
+    }
+    let ruleId: string | null = null;
+    if (input.rule !== undefined) {
+      const [r] = await sql<{ id: string }[]>`SELECT id FROM community_rules WHERE community_id = ${c.community_id} AND position = ${input.rule}`;
+      if (!r) throw new ApiError(422, "validation_failed", "That rule doesn't exist.", { fields: { rule: "That rule doesn't exist." } });
+      ruleId = r.id;
+    }
+
+    const now = ctx.now();
+    const actionId = newId();
+    await sql.begin(async (tx) => {
+      const [stillOpen] = await tx`SELECT 1 FROM moderation_cases WHERE id = ${id} AND status = 'open' FOR UPDATE`;
+      if (!stillOpen) throw new ApiError(422, "validation_failed", "This case has already been resolved.");
+      await tx`
+        INSERT INTO moderation_actions (id, case_id, moderator_id, action, rule_id, note, user_message, created_at)
+        VALUES (${actionId}, ${id}, ${userId}, ${input.action}, ${ruleId}, ${input.note || null}, ${input.userMessage || null}, ${now})`;
+
+      let postBefore: string | null = null;
+      if (c.target_type === "post") {
+        const [p] = await tx<{ moderation_state: string }[]>`SELECT moderation_state FROM posts WHERE id = ${c.target_id} FOR UPDATE`;
+        postBefore = p?.moderation_state ?? null;
+        if (input.action === "no_action") {
+          if (c.auto_hidden && postBefore === "hidden") await tx`UPDATE posts SET moderation_state = 'visible' WHERE id = ${c.target_id}`;
+        } else {
+          await tx`UPDATE posts SET moderation_state = 'removed' WHERE id = ${c.target_id}`;
+        }
+      }
+
+      const sanction = { warn: "warning", suspend: "suspension", ban: "ban" }[input.action as "warn" | "suspend" | "ban"];
+      if (sanction) {
+        const endsAt = input.action === "suspend" ? new Date(now.getTime() + input.suspensionHours! * 3_600_000) : null;
+        await tx`
+          INSERT INTO sanctions (id, user_id, community_id, action_id, kind, starts_at, ends_at)
+          VALUES (${newId()}, ${c.target_user_id}, ${c.community_id}, ${actionId}, ${sanction}, ${now}, ${endsAt})`;
+      }
+      if (input.action === "ban") {
+        await tx`UPDATE memberships SET status = 'banned' WHERE user_id = ${c.target_user_id} AND community_id = ${c.community_id}`;
+      }
+
+      await tx`UPDATE moderation_cases SET status = 'resolved', resolved_at = ${now}, resolved_by = ${userId} WHERE id = ${id}`;
+      if (input.action !== "no_action") {
+        await notifyModeration(tx, {
+          recipientId: c.target_user_id, communityId: c.community_id,
+          postId: c.target_type === "post" ? c.target_id : null, actionId, now,
+        });
+      }
+      await audit(tx, {
+        actorId: userId, action: `case.${input.action}`, entityType: "moderation_case", entityId: id,
+        before: { postState: postBefore }, after: { actionId, rule: input.rule ?? null, suspensionHours: input.suspensionHours ?? null }, now,
+      });
+    });
+    return reply.status(201).send({ data: { id: actionId, action: input.action } });
+  });
+}

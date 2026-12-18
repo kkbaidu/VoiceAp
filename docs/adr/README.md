@@ -18,3 +18,4 @@ An ADR captures **one** important decision: the context, the choice, and its con
 | [0012](0012-hosting-and-region.md) | Managed PaaS hosting; region chosen by latency measured from Accra | Proposed |
 | [0013](0013-posts-belong-to-one-community.md) | Every post belongs to exactly one community; global follow graph | Accepted |
 | [0014](0014-postgres-js-and-sql-migrations.md) | Plain SQL with postgres.js and hand-written migrations (no ORM) | Accepted |
+| [0015](0015-auto-hide-on-severe-reports.md) | Hide a voice on one severe report; moderators decide everything else | Accepted |

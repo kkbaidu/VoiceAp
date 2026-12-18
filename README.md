@@ -34,7 +34,7 @@ The first launch is **VoiceAp UG**, for the University of Ghana. Members join by
 
 ## Status
 
-**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds, notifications, hashtag feeds and UG trends (41 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post, reply, like, follow and tap hashtags, in light and dark mode.
+**Stage:** MVP in progress. The backend core works: accounts, UG email verification, community rules, posting, replies, likes, follows, feeds, notifications, hashtag feeds, UG trends, and safety: report, block, mute, muted words, rate limits and a moderation queue (57 automated tests). The mobile app (Expo) runs the whole journey: sign up, verify a UG email, accept the rules, then Home, Explore (Trending in UG), Notifications and Profile tabs; post, reply, like, follow, tap hashtags, report, block and mute; moderators review reports in the app. Light and dark mode.
 
 ## Running the code
 
@@ -49,6 +49,7 @@ pnpm db:seed                     # adds the University of Ghana community
 pnpm dev                         # API on http://localhost:3100
 pnpm test                        # runs the API tests against the voiceap_test database
 pnpm mobile                      # in a second terminal: starts the app (press i for the iOS Simulator)
+pnpm mod:role <handle> moderator # lets a verified member review reports (Settings → Moderation queue)
 ```
 
 The app runs in **Expo Go**. In the iOS Simulator it finds the API on `localhost`. On your own phone, install Expo Go, make sure the phone and computer are on the same Wi-Fi, and scan the QR code that `pnpm mobile` prints: the app reaches the API through your computer's network address. To point it at another server, set `EXPO_PUBLIC_API_URL`, e.g. `EXPO_PUBLIC_API_URL=https://staging.example.com/v1 pnpm mobile`.

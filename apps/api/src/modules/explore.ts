@@ -6,6 +6,7 @@ import { notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { requireMember } from "../lib/membership.js";
 import { cursorSchema, page, selectPosts, visible } from "./posts.js";
+import { feedFilters, notBlocked } from "../lib/safety.js";
 
 /**
  * Trending (docs/07 §2.4), hashtags only for now.
@@ -110,7 +111,7 @@ export function exploreRoutes(app: FastifyInstance, ctx: Ctx) {
     const rows = await sql<{ id: string }[]>`
       ${selectPosts(sql, userId)}
       JOIN post_hashtags ph ON ph.post_id = p.id AND ph.hashtag_id = ${h.id}
-      WHERE ${visible(sql)} ${cursor ? sql`AND p.id < ${cursor}` : sql``}
+      WHERE ${visible(sql)} AND ${feedFilters(sql, userId, ctx.now())} ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
     return { ...page(rows, limit), hashtag: { tag: tag.toLowerCase(), display: h.display } };
   });
@@ -124,7 +125,7 @@ export function exploreRoutes(app: FastifyInstance, ctx: Ctx) {
     if (!author) throw notFound("That person");
     const rows = await sql<{ id: string }[]>`
       ${selectPosts(sql, userId)}
-      WHERE p.author_id = ${author.user_id} AND p.community_id = ${community.id} AND ${visible(sql)}
+      WHERE p.author_id = ${author.user_id} AND p.community_id = ${community.id} AND ${visible(sql)} AND ${notBlocked(sql, userId)}
         ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
     return page(rows, limit);

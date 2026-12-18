@@ -1,0 +1,40 @@
+import { Alert, ScrollView } from "react-native";
+import { router } from "expo-router";
+import { useAuth } from "../../lib/auth";
+import { MembersOnly } from "../../components/Guard";
+import { ListRow, PageHeader, SectionTitle } from "../../components/ListRow";
+import { BackButton, Screen } from "../../components/ui";
+
+function Settings() {
+  const { ug, signOut } = useAuth();
+  const isModerator = ug?.role === "moderator" || ug?.role === "admin";
+  return (
+    <Screen edges={["top"]}>
+      <PageHeader title="Settings" back={<BackButton />} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {isModerator ? (
+          <>
+            <SectionTitle>Moderation</SectionTitle>
+            <ListRow icon="shield" label="Moderation queue" detail="Reports from UG members" onPress={() => router.push("/mod")} />
+          </>
+        ) : null}
+        <SectionTitle>Privacy and safety</SectionTitle>
+        <ListRow icon="text" label="Muted words" detail="Hide voices with these words from your feeds" onPress={() => router.push("/settings/muted-words")} />
+        <ListRow icon="mute" label="Muted accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "muted" } })} />
+        <ListRow icon="block" label="Blocked accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "blocked" } })} />
+        <SectionTitle>Account</SectionTitle>
+        <ListRow
+          icon="signout" label="Sign out" destructive
+          onPress={() => Alert.alert("Sign out of VoiceAp?", undefined, [
+            { text: "Cancel", style: "cancel" },
+            { text: "Sign out", style: "destructive", onPress: signOut },
+          ])}
+        />
+      </ScrollView>
+    </Screen>
+  );
+}
+
+export default function Page() {
+  return <MembersOnly><Settings /></MembersOnly>;
+}

@@ -4,6 +4,7 @@ import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { notify, unnotify } from "../lib/notify.js";
+import { isBlockedEitherWay, requireUnderFollowLimit } from "../lib/safety.js";
 
 const idParams = z.object({ id: z.uuid("Not a valid id") });
 
@@ -26,6 +27,10 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
       SELECT p.user_id AS id, p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl",
              p.follower_count AS "followerCount", p.following_count AS "followingCount",
              EXISTS (SELECT 1 FROM follows WHERE follower_id = ${viewer} AND followee_id = p.user_id) AS "followedByViewer",
+             EXISTS (SELECT 1 FROM blocks WHERE blocker_id = ${viewer} AND blocked_id = p.user_id) AS "blockedByViewer",
+             EXISTS (SELECT 1 FROM blocks WHERE blocker_id = p.user_id AND blocked_id = ${viewer}) AS "blocksViewer",
+             EXISTS (SELECT 1 FROM mutes WHERE muter_id = ${viewer} AND muted_id = p.user_id
+                       AND (expires_at IS NULL OR expires_at > ${ctx.now()})) AS "mutedByViewer",
              COALESCE((
                SELECT json_agg(json_build_object('community', c.slug, 'affiliation', m.affiliation) ORDER BY c.slug)
                FROM memberships m JOIN communities c ON c.id = m.community_id
@@ -42,10 +47,12 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
     const viewer = await ctx.requireUser(req);
     const { id } = parse(idParams, req.params);
     if (id === viewer) throw new ApiError(422, "validation_failed", "You can't follow yourself.");
+    if (await isBlockedEitherWay(sql, viewer, id)) throw new ApiError(403, "blocked", "You can't follow this person.");
+    await requireUnderFollowLimit(sql, viewer, ctx.now());
     await sql.begin(async (tx) => {
       const [target] = await tx`SELECT 1 FROM users WHERE id = ${id} AND status = 'active'`;
       if (!target) throw notFound("That person");
-      const inserted = await tx`INSERT INTO follows (follower_id, followee_id) VALUES (${viewer}, ${id}) ON CONFLICT DO NOTHING RETURNING 1`;
+      const inserted = await tx`INSERT INTO follows (follower_id, followee_id, created_at) VALUES (${viewer}, ${id}, ${ctx.now()}) ON CONFLICT DO NOTHING RETURNING 1`;
       if (inserted.length) {
         await tx`UPDATE profiles SET follower_count = follower_count + 1 WHERE user_id = ${id}`;
         await tx`UPDATE profiles SET following_count = following_count + 1 WHERE user_id = ${viewer}`;

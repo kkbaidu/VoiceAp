@@ -15,6 +15,18 @@ const ICONS = {
   plus: { ios: "plus", android: "add" },
   back: { ios: "chevron.left", android: "arrow_back" },
   check: { ios: "checkmark.seal.fill", android: "verified" },
+  more: { ios: "ellipsis", android: "more_horiz" },
+  flag: { ios: "flag", android: "flag" },
+  block: { ios: "nosign", android: "block" },
+  mute: { ios: "speaker.slash", android: "volume_off" },
+  unmute: { ios: "speaker.wave.2", android: "volume_up" },
+  trash: { ios: "trash", android: "delete" },
+  shield: { ios: "checkmark.shield.fill", android: "shield" },
+  gear: { ios: "gearshape", android: "settings" },
+  chevron: { ios: "chevron.right", android: "chevron_right" },
+  close: { ios: "xmark", android: "close" },
+  text: { ios: "textformat", android: "text_fields" },
+  signout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
 } as const;
 
 export type IconName = keyof typeof ICONS;
