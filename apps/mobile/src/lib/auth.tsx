@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, tokens } from "./api";
+import { ApiError, api, tokens } from "./api";
 import { clearPush } from "./push";
 import type { Me, Membership } from "./types";
 
-type Status = "loading" | "signedOut" | "signedIn";
+type Status = "loading" | "signedOut" | "signedIn" | "unreachable";
 
 interface AuthState {
   status: Status;
@@ -13,6 +13,8 @@ interface AuthState {
   ug: Membership | null;
   signUp(input: { email: string; password: string; handle: string; displayName: string }): Promise<void>;
   signIn(input: { email: string; password: string; restore?: boolean }): Promise<void>;
+  /** Try the saved session again after `unreachable`. */
+  restore(): Promise<void>;
   signOut(): Promise<void>;
   /** Re-read the profile and memberships (e.g. after verifying). */
   reload(): Promise<void>;
@@ -42,13 +44,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("signedOut");
   }, []);
 
+  /** Pick up the saved session. Only the API can end it: with no connection they stay signed in and can try again. */
+  const restore = useCallback(async () => {
+    setStatus("loading");
+    if (!(await tokens.load().catch(() => false))) return reset();
+    try {
+      await reload();
+    } catch (e) {
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) reset();
+      else setStatus("unreachable");
+    }
+  }, [reload, reset]);
+
   useEffect(() => {
     tokens.onSignedOut(reset);
-    tokens
-      .load()
-      .then((has) => (has ? reload() : reset()))
-      .catch(reset);
-  }, [reload, reset]);
+    restore();
+  }, [restore, reset]);
 
   const value = useMemo<AuthState>(() => {
     const ug = memberships.find((m) => m.slug === "ug" && m.status === "active") ?? null;
@@ -58,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       memberships,
       ug,
       reload,
+      restore,
       async signUp(input) {
         const { data } = await api<{ data: { accessToken: string; refreshToken: string } }>("POST", "/auth/signup", input);
         await tokens.save(data.accessToken, data.refreshToken);
@@ -74,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         reset();
       },
     };
-  }, [status, me, memberships, reload, reset]);
+  }, [status, me, memberships, reload, restore, reset]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

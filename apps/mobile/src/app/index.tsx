@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { Redirect, router } from "expo-router";
 import { nextStep, useAuth } from "../lib/auth";
+import { Unreachable } from "../components/Unreachable";
 import { font, useTheme } from "../lib/theme";
 import { Button, Loading, Screen, s } from "../components/ui";
 
@@ -9,6 +10,7 @@ export default function Welcome() {
   const auth = useAuth();
   const t = useTheme();
   if (auth.status === "loading") return <Loading />;
+  if (auth.status === "unreachable") return <Unreachable />;
   if (auth.status === "signedIn") return <Redirect href={nextStep(auth)} />;
 
   return (

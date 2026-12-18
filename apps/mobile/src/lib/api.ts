@@ -26,6 +26,8 @@ export class ApiError extends Error {
   }
 }
 
+const unreachable = () => new ApiError(0, "network_error", "Can't reach VoiceAp. Check your connection and try again.");
+
 const ACCESS = "voiceap.access";
 const REFRESH = "voiceap.refresh";
 
@@ -55,6 +57,7 @@ export const tokens = {
 
 // One refresh at a time, even if several requests hit a 401 together.
 let refreshing: Promise<boolean> | null = null;
+/** True when renewed, false when the API says the session is over. Throws if we couldn't find out: that must not sign anyone out. */
 async function refresh(): Promise<boolean> {
   refreshing ??= (async () => {
     const refreshToken = await SecureStore.getItemAsync(REFRESH);
@@ -64,7 +67,8 @@ async function refresh(): Promise<boolean> {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ refreshToken }),
     }).catch(() => null);
-    if (!res?.ok) return false;
+    if (res?.status === 401 || res?.status === 422) return false;
+    if (!res?.ok) throw unreachable();
     const { data } = await res.json();
     await tokens.save(data.accessToken, data.refreshToken);
     return true;
@@ -107,7 +111,7 @@ async function send<T>(method: Method, path: string, body: { type: string; data:
       body: body?.data,
     });
   } catch {
-    throw new ApiError(0, "network_error", "Can't reach VoiceAp. Check your connection and try again.");
+    throw unreachable();
   }
 
   if (res.status === 401 && retry && accessToken && !path.startsWith("/auth/")) {
