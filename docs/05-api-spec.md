@@ -102,9 +102,13 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 |--------|------|-------------|
 | GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal, read, createdAt, actor, post }`. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
 | POST | `/notifications/read` | Mark read: `{ upToId? }`, all if omitted → 204. **Built** |
-| GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s until push exists) |
-| POST / DELETE | `/me/devices` | Register / remove push token |
-| GET / PATCH | `/me/notification-prefs` | Preferences |
+| GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s while open, and when a push arrives) |
+| POST | `/me/devices` | `{ pushToken, platform: ios\|android }` → 204. Called each time the app opens. Tied to the login session: signing out stops pushes, and a phone belongs to whoever signed in on it last. **Built** |
+| GET / PATCH | `/me/notification-prefs` | What to push: `{ replies, mentions, quotes, revoices, likes, follows, previews }`, all on by default. `previews` includes the voice's text. Moderator notices are always pushed, without saying what they are about. **Built** |
+
+**How pushes are sent (built):** `notifications` doubles as the outbox. A worker in the API process picks up new rows every 3 seconds and sends them through Expo's push service, which hands them to Apple and Google. It skips anything already read, older than an hour, switched off, from blocked or muted people, or about a voice that is gone. Likes and revoices of one voice buzz at most once an hour. Rows are marked before sending, so a crash can lose a push but never repeats one. Phones that removed the app are forgotten. `PUSH_PROVIDER=off` (the default) sends nothing.
+
+**To turn it on:** create an Expo account, run `npx eas-cli init` in `apps/mobile` (adds the project id to `app.json`), add Apple and Google push credentials with `npx eas-cli credentials`, build the app with EAS (Expo Go can't receive pushes on Android), and set `PUSH_PROVIDER=expo` on the server.
 
 ### 2.9 Safety & moderation
 | Method | Path | Description | Who |

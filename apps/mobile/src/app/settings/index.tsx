@@ -20,6 +20,7 @@ function Settings() {
         ) : null}
         <SectionTitle>Your voices</SectionTitle>
         <ListRow icon="bookmark" label="Bookmarks" detail="Voices you saved. Only you can see them" onPress={() => router.push("/bookmarks")} />
+        <ListRow icon="bell" label="Notifications" detail="Choose what VoiceAp tells you about" onPress={() => router.push("/settings/notifications")} />
         <SectionTitle>Privacy and safety</SectionTitle>
         <ListRow icon="text" label="Muted words" detail="Hide voices with these words from your feeds" onPress={() => router.push("/settings/muted-words")} />
         <ListRow icon="mute" label="Muted accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "muted" } })} />

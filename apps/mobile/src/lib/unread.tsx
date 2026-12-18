@@ -1,13 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { api } from "./api";
+import { onPushReceived, setAppBadge } from "./push";
 
 interface Unread { count: number; refresh(): Promise<void>; markAllRead(): Promise<void> }
 
 const UnreadContext = createContext<Unread | null>(null);
 const POLL_MS = 30_000;
 
-/** Unread notification count for the tab badge. Polls while the app is open (push comes later). */
+/** Unread notification count for the tab badge. Polls while the app is open, and checks at once when a push arrives. */
 export function UnreadProvider({ children }: { children: ReactNode }) {
   const [count, setCount] = useState(0);
 
@@ -15,6 +16,7 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
     try {
       const r = await api<{ data: { count: number } }>("GET", "/notifications/unread-count");
       setCount(r.data.count);
+      setAppBadge(r.data.count);
     } catch {
       // keep the last known count
     }
@@ -22,6 +24,7 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
 
   const markAllRead = useCallback(async () => {
     setCount(0);
+    setAppBadge(0);
     await api("POST", "/notifications/read", {}).catch(() => {});
   }, []);
 
@@ -29,7 +32,8 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
     refresh();
     const timer = setInterval(refresh, POLL_MS);
     const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
-    return () => { clearInterval(timer); sub.remove(); };
+    const stopPush = onPushReceived(refresh);
+    return () => { clearInterval(timer); sub.remove(); stopPush(); };
   }, [refresh]);
 
   const value = useMemo(() => ({ count, refresh, markAllRead }), [count, refresh, markAllRead]);

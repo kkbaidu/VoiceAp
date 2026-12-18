@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, tokens } from "./api";
+import { clearPush } from "./push";
 import type { Me, Membership } from "./types";
 
 type Status = "loading" | "signedOut" | "signedIn";
@@ -35,6 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const reset = useCallback(() => {
+    clearPush();
     setMe(null);
     setMemberships([]);
     setStatus("signedOut");

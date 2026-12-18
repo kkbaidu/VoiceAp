@@ -1,16 +1,20 @@
+import type postgres from "postgres";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError } from "./errors.js";
+
+/** A user id, or a column holding one. */
+type UserRef = string | postgres.PendingQuery<postgres.Row[]>;
 
 /**
  * SQL filters for posts (`p`) a viewer should not see.
  * Blocks work both ways and everywhere; mutes and muted words only quiet feeds (docs/08 §2.3).
  */
-export const notBlocked = (sql: Sql, viewer: string, author = sql`p.author_id`) => sql`
+export const notBlocked = (sql: Sql, viewer: UserRef, author = sql`p.author_id`) => sql`
   NOT EXISTS (SELECT 1 FROM blocks b
               WHERE (b.blocker_id = ${viewer} AND b.blocked_id = ${author})
                  OR (b.blocker_id = ${author} AND b.blocked_id = ${viewer}))`;
 
-export const notMutedAuthor = (sql: Sql, viewer: string, now: Date, author = sql`p.author_id`) => sql`
+export const notMutedAuthor = (sql: Sql, viewer: UserRef, now: Date, author = sql`p.author_id`) => sql`
   NOT EXISTS (SELECT 1 FROM mutes mu
               WHERE mu.muter_id = ${viewer} AND mu.muted_id = ${author}
                 AND (mu.expires_at IS NULL OR mu.expires_at > ${now}))`;
@@ -29,6 +33,19 @@ export const noMutedWords = (sql: Sql, viewer: string, now: Date, body = sql`p.b
 /** Everything a feed hides: blocks, muted people and muted words. */
 export const feedFilters = (sql: Sql, viewer: string, now: Date) =>
   sql`${notBlocked(sql, viewer)} AND ${notMutedAuthor(sql, viewer, now)} AND ${noMutedWords(sql, viewer, now)}`;
+
+/**
+ * Whether a notification (`n`) should reach its recipient: nothing from people they blocked/muted (or who
+ * blocked them) or whose account is closed, and nothing about voices that are gone or in communities they've left.
+ * Moderation notices have no actor and always show, even about removed voices.
+ */
+export const notificationShown = (sql: Sql, recipient: UserRef, now: Date) => sql`
+  (n.actor_id IS NULL OR (${notBlocked(sql, recipient, sql`n.actor_id`)} AND ${notMutedAuthor(sql, recipient, now, sql`n.actor_id`)}
+                          AND EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active')))
+  AND (n.type IN ('moderation','appeal') OR n.post_id IS NULL OR EXISTS (
+        SELECT 1 FROM posts sp JOIN memberships m ON m.community_id = sp.community_id
+        WHERE sp.id = n.post_id AND sp.deleted_at IS NULL AND sp.moderation_state = 'visible'
+          AND m.user_id = ${recipient} AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ${now})))`;
 
 export async function isBlockedEitherWay(sql: Queryable, a: string, b: string): Promise<boolean> {
   const rows = await sql`

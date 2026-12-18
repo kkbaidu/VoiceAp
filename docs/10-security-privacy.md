@@ -57,6 +57,7 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 | Security | Controls above |
 | Data-subject rights | In-app data export, correction, deletion; contact for requests |
 | Cross-border transfer | If servers are outside Ghana, document the safeguards (provider DPAs, encryption) and disclose in the policy |
+| Push notifications | Text goes through Expo, Apple and Google (outside Ghana): name them in the Privacy Policy. People can leave voice text out of notifications; moderator notices never say what they are about; off by default on the server |
 | Retention | See retention table in [04-data-model](04-data-model.md#7-data-retention) |
 | Children | Age gate; see [08-trust-safety](08-trust-safety.md) |
 

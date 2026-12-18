@@ -1,26 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { APPEAL_WINDOW_DAYS } from "@voiceap/shared";
+import { APPEAL_WINDOW_DAYS, registerDeviceSchema, updateNotificationPrefsSchema, type NotificationPrefs } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { parse } from "../lib/validate.js";
-import { notBlocked, notMutedAuthor } from "../lib/safety.js";
+import { notificationShown } from "../lib/safety.js";
 import { cursorSchema, page } from "./posts.js";
+
+const MAX_DEVICES = 10;
 
 export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
 
-  /**
-   * What the recipient should see: nothing from people they blocked/muted (or who blocked them),
-   * and nothing about voices that are gone or in communities they've left.
-   * Moderation notices have no actor and always show, even about removed voices.
-   */
-  const shown = (userId: string) => sql`
-    n.recipient_id = ${userId}
-    AND (n.actor_id IS NULL OR (${notBlocked(sql, userId, sql`n.actor_id`)} AND ${notMutedAuthor(sql, userId, ctx.now(), sql`n.actor_id`)}))
-    AND (n.type IN ('moderation','appeal') OR n.post_id IS NULL OR EXISTS (
-          SELECT 1 FROM posts p JOIN memberships m ON m.community_id = p.community_id
-          WHERE p.id = n.post_id AND p.deleted_at IS NULL AND p.moderation_state = 'visible'
-            AND m.user_id = ${userId} AND m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ${ctx.now()})))`;
+  const shown = (userId: string) => sql`n.recipient_id = ${userId} AND ${notificationShown(sql, userId, ctx.now())}`;
 
   app.get("/notifications", async (req) => {
     const userId = await ctx.requireUser(req);
@@ -48,7 +39,6 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
       LEFT JOIN appeals ap ON ap.action_id = a.id
       LEFT JOIN communities c ON c.id = n.community_id
       WHERE ${shown(userId)}
-        AND (n.actor_id IS NULL OR EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active'))
         ${filter === "mentions" ? sql`AND n.type IN ('mention','reply','quote')` : sql``}
         ${cursor ? sql`AND n.id < ${cursor}` : sql``}
       ORDER BY n.id DESC LIMIT ${limit + 1}`;
@@ -70,5 +60,38 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
       UPDATE notifications SET read_at = ${ctx.now()}
       WHERE recipient_id = ${userId} AND read_at IS NULL ${upToId ? sql`AND id <= ${upToId}` : sql``}`;
     return reply.status(204).send();
+  });
+
+  // The app calls this each time it opens. A phone belongs to whoever signed in on it last.
+  app.post("/me/devices", async (req, reply) => {
+    const { userId, sessionId } = await ctx.requireSession(req);
+    const { pushToken, platform } = parse(registerDeviceSchema, req.body);
+    await sql`
+      INSERT INTO devices (push_token, user_id, session_id, platform, created_at, updated_at)
+      VALUES (${pushToken}, ${userId}, ${sessionId}, ${platform}, ${ctx.now()}, ${ctx.now()})
+      ON CONFLICT (push_token) DO UPDATE SET user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id,
+        platform = EXCLUDED.platform, updated_at = EXCLUDED.updated_at`;
+    await sql`
+      DELETE FROM devices WHERE user_id = ${userId} AND push_token NOT IN (
+        SELECT push_token FROM devices WHERE user_id = ${userId} ORDER BY updated_at DESC, push_token LIMIT ${MAX_DEVICES})`;
+    return reply.status(204).send();
+  });
+
+  async function prefs(userId: string): Promise<NotificationPrefs> {
+    const [row] = await sql<NotificationPrefs[]>`
+      SELECT replies, mentions, quotes, revoices, likes, follows, previews FROM notification_prefs WHERE user_id = ${userId}`;
+    return row ?? { replies: true, mentions: true, quotes: true, revoices: true, likes: true, follows: true, previews: true };
+  }
+
+  app.get("/me/notification-prefs", async (req) => ({ data: await prefs(await ctx.requireUser(req)) }));
+
+  app.patch("/me/notification-prefs", async (req) => {
+    const userId = await ctx.requireUser(req);
+    const changes = parse(updateNotificationPrefsSchema, req.body);
+    const set = Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined));
+    await sql`
+      INSERT INTO notification_prefs ${sql({ user_id: userId, ...set })}
+      ON CONFLICT (user_id) DO UPDATE SET ${sql(set)}`;
+    return { data: await prefs(userId) };
   });
 }

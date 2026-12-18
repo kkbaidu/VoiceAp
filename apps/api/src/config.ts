@@ -8,6 +8,10 @@ const schema = z.object({
   SMTP_URL: z.string().default("smtp://localhost:1125"),
   /** Folder for uploaded photos (development). */
   MEDIA_DIR: z.string().min(1).default("./var/media"),
+  /** "expo" sends push notifications through Expo's service. "off" keeps everything on this server. */
+  PUSH_PROVIDER: z.enum(["off", "expo"]).default("off"),
+  /** Only needed if "enhanced push security" is on in the Expo account. */
+  EXPO_ACCESS_TOKEN: z.string().optional().transform((v) => v || undefined),
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
 });
 

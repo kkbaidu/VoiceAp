@@ -1,11 +1,18 @@
+import { useEffect } from "react";
+import { router } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { MembersOnly } from "../../components/Guard";
+import { onPushOpened, registerDevice } from "../../lib/push";
 import { UnreadProvider, useUnread } from "../../lib/unread";
 import { useTheme } from "../../lib/theme";
 
 function Tabs() {
   const t = useTheme();
   const { count } = useUnread();
+  useEffect(() => {
+    registerDevice();
+    return onPushOpened((target) => router.push(target));
+  }, []);
   return (
     // Our lists sit under a header, so iOS thinks nothing scrolls behind the bar and would leave it see-through.
     <NativeTabs tintColor={t.primary} badgeBackgroundColor={t.gold} disableTransparentOnScrollEdge>

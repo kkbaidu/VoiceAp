@@ -287,3 +287,23 @@ export const updateProfileSchema = z.object({
   year: z.number().int().min(1, "Choose a year from 1 to 8").max(8, "Choose a year from 1 to 8").nullable().optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
+
+// ── Push notifications ──────────────────────────────────────────────────────
+export const registerDeviceSchema = z.object({
+  pushToken: z.string().max(200).regex(/^Expo(nent)?PushToken\[[^\[\]\s]+\]$/, "Not a valid push token"),
+  platform: z.enum(["ios", "android"]),
+});
+
+/** What to push. Moderator notices are always sent. `previews` puts the voice's text in the notification. */
+export const notificationPrefsSchema = z.object({
+  replies: z.boolean(),
+  mentions: z.boolean(),
+  quotes: z.boolean(),
+  revoices: z.boolean(),
+  likes: z.boolean(),
+  follows: z.boolean(),
+  previews: z.boolean(),
+});
+export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;
+export const updateNotificationPrefsSchema = notificationPrefsSchema.partial()
+  .refine((p) => Object.values(p).some((v) => v !== undefined), "Nothing to change");

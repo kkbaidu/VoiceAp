@@ -29,6 +29,8 @@ export interface Deps {
 export interface Ctx extends Required<Deps> {
   /** The signed-in user's id, or a 401. */
   requireUser(req: FastifyRequest): Promise<string>;
+  /** The signed-in user and the login session they are using, or a 401. */
+  requireSession(req: FastifyRequest): Promise<{ userId: string; sessionId: string }>;
   /** The signed-in user's id, or null when no token was sent. */
   optionalUser(req: FastifyRequest): Promise<string | null>;
 }
@@ -43,9 +45,9 @@ export function buildApp(deps: Deps): FastifyInstance {
   const ctx: Ctx = {
     now: () => new Date(),
     ...deps,
-    async optionalUser(req) {
+    async requireSession(req) {
       const header = req.headers.authorization;
-      if (!header) return null;
+      if (!header) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
       const [scheme, token] = header.split(" ");
       if (scheme !== "Bearer" || !token) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
       try {
@@ -54,15 +56,16 @@ export function buildApp(deps: Deps): FastifyInstance {
           SELECT true AS ok FROM sessions s JOIN users u ON u.id = s.user_id
           WHERE s.id = ${sessionId} AND s.user_id = ${userId} AND s.revoked_at IS NULL AND u.status = 'active'`;
         if (!row) throw new Error("session gone");
-        return userId;
+        return { userId, sessionId };
       } catch {
         throw new ApiError(401, "unauthenticated", "Your session has expired. Sign in again.");
       }
     },
+    async optionalUser(req) {
+      return req.headers.authorization ? (await ctx.requireSession(req)).userId : null;
+    },
     async requireUser(req) {
-      const id = await ctx.optionalUser(req);
-      if (!id) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
-      return id;
+      return (await ctx.requireSession(req)).userId;
     },
   };
 

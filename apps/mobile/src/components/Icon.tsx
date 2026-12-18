@@ -34,6 +34,7 @@ const ICONS = {
   photo: { ios: "photo.on.rectangle", android: "add_photo_alternate" },
   camera: { ios: "camera.fill", android: "photo_camera" },
   search: { ios: "magnifyingglass", android: "search" },
+  bell: { ios: "bell", android: "notifications" },
   mention: { ios: "at", android: "alternate_email" },
 } as const;
 

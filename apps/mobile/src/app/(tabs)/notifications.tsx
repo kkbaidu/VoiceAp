@@ -6,6 +6,7 @@ import { timeAgo } from "../../lib/auth";
 import { useUnread } from "../../lib/unread";
 import { font, useTheme } from "../../lib/theme";
 import { Icon, type IconName } from "../../components/Icon";
+import { PushPrompt } from "../../components/PushPrompt";
 import { Avatar, Button, Screen } from "../../components/ui";
 import { appealResultText, dayMonth, decisionText, type Decision } from "../../lib/moderation";
 
@@ -87,6 +88,7 @@ export default function Notifications() {
       </View>
       <FlatList
         data={items ?? []}
+        ListHeaderComponent={PushPrompt}
         keyExtractor={(n) => n.id}
         onEndReached={loadMore}
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={t.primary} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}

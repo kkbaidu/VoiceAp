@@ -17,6 +17,8 @@ export const config: Config = {
   OTP_SECRET: "test-otp-secret-that-is-at-least-32-characters",
   SMTP_URL: "smtp://unused",
   MEDIA_DIR: "unused",
+  PUSH_PROVIDER: "off",
+  EXPO_ACCESS_TOKEN: undefined,
   MAIL_FROM: "VoiceAp <verify@voiceap.app>",
 };
 
@@ -36,7 +38,7 @@ export function setupTestEnv(): TestEnv {
     await migrate(env.sql, () => {});
   });
   beforeEach(async () => {
-    await env.sql`TRUNCATE users, communities, verification_requests, notifications RESTART IDENTITY CASCADE`;
+    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
     env.storage = memoryStorage();
