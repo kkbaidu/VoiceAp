@@ -16,6 +16,7 @@ import { moderationRoutes } from "./modules/moderation.js";
 import { appealRoutes } from "./modules/appeals.js";
 import { searchRoutes } from "./modules/search.js";
 import { mediaRoutes } from "./modules/media.js";
+import { forYouRoutes } from "./modules/foryou.js";
 
 export interface Deps {
   config: Config;
@@ -100,6 +101,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     appealRoutes(v1, ctx);
     searchRoutes(v1, ctx);
     mediaRoutes(v1, ctx);
+    forYouRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

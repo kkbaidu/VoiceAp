@@ -180,7 +180,6 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   // Everything posted in the community, newest first: voices and quotes, not replies or revoices.
-  // ("For you" ranking comes later: docs/07.)
   app.get<{ Params: Params }>("/communities/:slug/timeline/latest", async (req) => {
     const userId = await ctx.requireUser(req);
     const { cursor, limit } = parse(cursorSchema, req.query);

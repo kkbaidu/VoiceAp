@@ -6,6 +6,7 @@ import { ALT_MAX_LENGTH, MAX_POST_PHOTOS, POST_MAX_LENGTH } from "@voiceap/share
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { pickPhotos, uploadPhoto, type LocalPhoto } from "../lib/media";
+import { markPosted } from "../lib/useFeed";
 import { font, useTheme } from "../lib/theme";
 import { MembersOnly } from "../components/Guard";
 import { Avatar, ErrorBox, Screen } from "../components/ui";
@@ -52,6 +53,7 @@ function Compose() {
         media.push({ id, ...(p.alt.trim() ? { alt: p.alt.trim() } : {}) });
       }
       await api("POST", "/communities/ug/posts", { body: body.trim(), media, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
+      if (!replyTo) markPosted();
       router.back();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't post. Try again.");

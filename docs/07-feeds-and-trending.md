@@ -48,6 +48,18 @@ score = (1 + log(1 + engagement)) · (1 + affinity) · freshness · quality
 
 All weights live in config so they can be tuned without redeploying. Log impressions and engagements so you can later compare variants (A/B tests) and eventually train a model.
 
+**As built (MVP, Dec 2026):** computed in one Postgres query when the feed is opened (about 30 ms with 4,000 voices in the window), no Redis. Code and every weight: `apps/api/src/lib/ranking.ts`. Differences from the plan above:
+- **Candidates:** all visible voices and quotes in the community from the last 48 h (newest 2,000, best 300 kept), not separate pools. Followed by older voices, newest first, so a quiet week never looks empty.
+- **Engagement counts different people and never the author**, so replying to or liking your own voice doesn't lift it. Bookmarks aren't used: they are private.
+- **Affinity:** +1 if you follow the author, +0.5 if you liked, replied to, quoted or revoiced them in the last 14 days, +0.3 if someone you follow acted on the voice.
+- **Quality:** ×0.5 for members of under 7 days with a report that is open or led to a decision (not if it was cleared or overturned). ×0.25 for voices you've already acted on.
+- **Your own voice** comes first for 10 minutes, then isn't shown to you here (it stays in Latest and Following).
+- **Mixing:** the rules above, except that new members get positions 5 and 15. Not being lost beats the rules: if only one person has posted, you still see everything.
+- **Scrolling:** the order is fixed when the feed is opened and the cursor carries that moment, so nothing repeats or is skipped. The order is kept in memory for 30 minutes; after a restart it is worked out again.
+- **Not built yet:** trends you've engaged with, spaces, impression logging and A/B tests, "Why am I seeing this?", and marking voices you've seen but not acted on.
+
+Home has three tabs: For you (opens first), Latest (everything, newest first) and Following.
+
 ## 2. Trending
 
 ### 2.1 What "trending" means

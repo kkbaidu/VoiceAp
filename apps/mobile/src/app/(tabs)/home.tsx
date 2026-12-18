@@ -1,15 +1,23 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { initialWindowMetrics } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth";
-import { useFeed } from "../../lib/useFeed";
+import { lastPostedAt, useFeed } from "../../lib/useFeed";
 import { font, useTheme } from "../../lib/theme";
 import { FeedList } from "../../components/FeedList";
 import { Avatar, Screen } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 
-type Tab = "latest" | "following";
+type Tab = "for-you" | "latest" | "following";
+const TABS: [Tab, string][] = [["for-you", "For you"], ["latest", "Latest"], ["following", "Following"]];
+const EMPTY: Record<Tab, string> = {
+  "for-you": "No voices yet. Be the first to say something to UG.",
+  latest: "No voices yet. Be the first to say something to UG.",
+  following: "Voices from people you follow show up here. Tap a name to visit their profile and follow them.",
+};
+/** Coming back to For you keeps your place, unless you've been away a while or just posted. */
+const STALE_MS = 10 * 60_000;
 
 // Screen content runs under the native tab bar and no hook reports its height,
 // so keep + above it: device bottom inset (home indicator) + standard bar height + a gap.
@@ -19,12 +27,20 @@ const FAB_BOTTOM = (initialWindowMetrics?.insets.bottom ?? 0) + TAB_BAR_HEIGHT +
 function Home() {
   const t = useTheme();
   const { me } = useAuth();
-  const [tab, setTab] = useState<Tab>("latest");
+  const [tab, setTab] = useState<Tab>("for-you");
   const feed = useFeed(`/communities/ug/timeline/${tab}`);
 
-  // Show your own new voice when you come back from Compose.
+  // Coming back (from Compose, a voice or another tab) brings in what's new. For you would also reshuffle,
+  // so it only does that when there's a reason to. Opening a tab loads it anyway (useFeed).
   const { refresh } = feed;
-  useFocusEffect(useCallback(() => { refresh(); }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
+  const loaded = useRef({ tab, at: Date.now() });
+  useFocusEffect(useCallback(() => {
+    const last = loaded.current;
+    const opening = last.tab !== tab;
+    const keep = tab === "for-you" && lastPostedAt() < last.at && Date.now() - last.at < STALE_MS;
+    if (opening || !keep) loaded.current = { tab, at: Date.now() };
+    if (!opening && !keep) refresh();
+  }, [tab])); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Screen edges={["top"]}>
@@ -39,12 +55,12 @@ function Home() {
       </View>
 
       <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.line }}>
-        {(["latest", "following"] as const).map((key) => {
+        {TABS.map(([key, label]) => {
           const on = tab === key;
           return (
             <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => setTab(key)} style={{ flex: 1, alignItems: "center", paddingTop: 14 }}>
               <Text style={{ color: on ? t.ink : t.muted, fontSize: 15, fontWeight: on ? font.heavy : font.semibold }}>
-                {key === "latest" ? "Latest" : "Following"}
+                {label}
               </Text>
               <View style={{ width: 56, height: 4, borderRadius: 4, marginTop: 11, backgroundColor: on ? t.primary : "transparent" }} />
             </Pressable>
@@ -54,7 +70,7 @@ function Home() {
 
       <FeedList
         feed={feed}
-        empty={tab === "latest" ? "No voices yet. Be the first to say something to UG." : "Voices from people you follow show up here. Tap a name to visit their profile and follow them."}
+        empty={EMPTY[tab]}
       />
 
       <Pressable

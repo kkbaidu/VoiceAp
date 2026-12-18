@@ -2,6 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import type { Page, Post } from "./types";
 
+let postedAt = 0;
+/** Compose calls this, so feeds know there's a new voice of yours to show. */
+export const markPosted = () => { postedAt = Date.now(); };
+export const lastPostedAt = () => postedAt;
+
 /** Loads a cursor-paged list of posts, with pull-to-refresh, load-more and optimistic likes. */
 export function useFeed(path: string | null) {
   const [posts, setPosts] = useState<Post[]>([]);
@@ -11,20 +16,25 @@ export function useFeed(path: string | null) {
   /** Extra fields the endpoint returned next to `data` (e.g. `hashtag` on hashtag feeds). */
   const [meta, setMeta] = useState<Record<string, unknown>>({});
   const loadingMore = useRef(false);
+  /** Counts loads, so a slow answer for an earlier tab or refresh is ignored. */
+  const turn = useRef(0);
 
   const load = useCallback(async (mode: "loading" | "refreshing") => {
     if (!path) return;
+    const mine = ++turn.current;
+    if (mode === "loading") { setPosts([]); setCursor(null); }
     setState(mode);
     setError(null);
     try {
       const { data, nextCursor, ...rest } = await api<Page<Post> & Record<string, unknown>>("GET", path);
+      if (mine !== turn.current) return;
       setPosts(data);
       setCursor(nextCursor);
       setMeta(rest);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Couldn't load voices.");
+      if (mine === turn.current) setError(e instanceof ApiError ? e.message : "Couldn't load voices.");
     } finally {
-      setState("ready");
+      if (mine === turn.current) setState("ready");
     }
   }, [path]);
 
@@ -33,17 +43,19 @@ export function useFeed(path: string | null) {
   const loadMore = useCallback(async () => {
     if (!path || !cursor || loadingMore.current) return;
     loadingMore.current = true;
+    const mine = turn.current;
     setState("more");
     try {
       const sep = path.includes("?") ? "&" : "?";
       const res = await api<Page<Post>>("GET", `${path}${sep}cursor=${cursor}`);
+      if (mine !== turn.current) return;
       setPosts((p) => [...p, ...res.data.filter((n) => !p.some((o) => o.id === n.id))]);
       setCursor(res.nextCursor);
     } catch {
       // keep what we have; the user can scroll again to retry
     } finally {
       loadingMore.current = false;
-      setState("ready");
+      if (mine === turn.current) setState("ready");
     }
   }, [path, cursor]);
 

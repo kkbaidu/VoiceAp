@@ -73,7 +73,8 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.5 Timelines
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/communities/{slug}/timeline/for-you` | Ranked feed |
+| GET | `/communities/{slug}/timeline/for-you` | Best voices of the last 48 h for you, then older ones, newest first ([docs/07](07-feeds-and-trending.md)). The order stays fixed while you page; start again without a cursor to rank afresh. **Built** |
+| GET | `/communities/{slug}/timeline/latest` | All voices and quotes, newest first. **Built** |
 | GET | `/communities/{slug}/timeline/following` | Chronological, people I follow |
 | GET | `/communities/{slug}/spaces/{space}/timeline` | Space feed (Phase 1.5) |
 | GET | `/communities/{slug}/timeline/new-count?since=` | "N new voices" pill |
