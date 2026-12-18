@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { api, ApiError } from "../../../lib/api";
 import { actionLabel, agoText, confirmAppeal, type AppealSummary } from "../../../lib/moderation";
 import { font, useTheme } from "../../../lib/theme";
-import { MembersOnly } from "../../../components/Guard";
+import { ModeratorsOnly } from "../../../components/ModeratorsOnly";
 import { PageHeader, SectionTitle } from "../../../components/ListRow";
 import { LinkCard } from "../../../components/LinkCard";
 import { Photos } from "../../../components/Photos";
@@ -120,5 +120,5 @@ function AppealScreen() {
 }
 
 export default function Page() {
-  return <MembersOnly><AppealScreen /></MembersOnly>;
+  return <ModeratorsOnly><AppealScreen /></ModeratorsOnly>;
 }

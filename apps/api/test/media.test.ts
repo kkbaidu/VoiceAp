@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { sweepUnusedMedia } from "../src/lib/media.js";
 import { diskStorage } from "../src/lib/storage.js";
-import { setupTestEnv, signup, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, signup, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 const picture = (width = 60, height = 40, background = "red") => sharp({ create: { width, height, channels: 3, background } });
@@ -108,7 +108,7 @@ describe("media", () => {
     const author = await ugMember(env);
     const mod = await ugMember(env);
     const reporter = await ugMember(env);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${mod.id}`;
+    await makeModerator(env, mod.id);
 
     const photo = await upload(author.auth);
     const [row] = await env.sql`SELECT key FROM media WHERE id = ${photo.id}`;

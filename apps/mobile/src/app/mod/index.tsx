@@ -5,7 +5,7 @@ import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
 import { ACTION_LABEL, actionLabel, caseSources, lookingLabel, priority, type AppealSummary, type CaseSummary } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
-import { MembersOnly } from "../../components/Guard";
+import { ModeratorsOnly } from "../../components/ModeratorsOnly";
 import { PageHeader } from "../../components/ListRow";
 import { BackButton, Screen } from "../../components/ui";
 
@@ -131,5 +131,5 @@ function Queue() {
 }
 
 export default function Page() {
-  return <MembersOnly><Queue /></MembersOnly>;
+  return <ModeratorsOnly><Queue /></ModeratorsOnly>;
 }

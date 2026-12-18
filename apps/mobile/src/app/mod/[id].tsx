@@ -5,7 +5,7 @@ import { SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shar
 import { api, ApiError } from "../../lib/api";
 import { HOURS_LABEL, actionLabel, agoText, choiceLabel, choicesFor, confirmDecision, decisionInput, decisionProblem, lookingLabel, postStateLabel, priority, reasonLabel, reportsLabel, stepLabel, stepReason, suggestionFor, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
-import { MembersOnly } from "../../components/Guard";
+import { ModeratorsOnly } from "../../components/ModeratorsOnly";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
 import { LinkCard } from "../../components/LinkCard";
 import { Photos } from "../../components/Photos";
@@ -219,5 +219,5 @@ function CaseScreen() {
 }
 
 export default function Page() {
-  return <MembersOnly><CaseScreen /></MembersOnly>;
+  return <ModeratorsOnly><CaseScreen /></ModeratorsOnly>;
 }

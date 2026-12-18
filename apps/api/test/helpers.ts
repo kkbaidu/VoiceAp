@@ -103,6 +103,12 @@ export function codeFromMail(env: TestEnv, to: string): string {
   return code;
 }
 
+/** Give someone the moderator role, on a phone that has already been confirmed with a code. */
+export async function makeModerator(env: TestEnv, userId: string) {
+  await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${userId}`;
+  await env.sql`UPDATE sessions SET mod_confirmed_at = now() WHERE user_id = ${userId}`;
+}
+
 /** Signed-up, verified UG student who has accepted the rules. */
 export async function ugMember(env: TestEnv, handle?: string) {
   const user = await signup(env, handle);

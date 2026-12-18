@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { sweepRemovedPhotos } from "../src/lib/media.js";
-import { setupTestEnv, signup, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, signup, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 const DAY = 86_400_000;
@@ -12,7 +12,7 @@ describe("removing profile photos", () => {
     env.app.inject({ method, url, headers: auth, payload: payload as object });
   const moderator = async () => {
     const m = await ugMember(env);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${m.id}`;
+    await makeModerator(env, m.id);
     return m;
   };
   async function setPhoto(auth: Auth, purpose: "avatar" | "banner") {

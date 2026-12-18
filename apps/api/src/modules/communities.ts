@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { confirmVerificationSchema, startVerificationSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
+import type { Queryable } from "../db/client.js";
 import { mailCode } from "../lib/mailer.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
@@ -15,6 +16,18 @@ const MAX_CODES_PER_EMAIL_PER_HOUR = 3;
 const MAX_CODES_PER_USER_PER_DAY = 5;
 
 type Params = { slug: string };
+
+/**
+ * Moderator codes go to the verified email, so someone with only a moderator's password must not be able to put
+ * their own address there. Verifying the same one again is fine.
+ */
+async function swapsModeratorEmail(sql: Queryable, userId: string, communityId: string, email: string): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM memberships m LEFT JOIN user_emails e ON e.id = m.verified_via_email_id
+    WHERE m.user_id = ${userId} AND m.community_id = ${communityId} AND m.role IN ('moderator','admin') AND e.email IS DISTINCT FROM ${email}`;
+  return rows.length > 0;
+}
+const moderatorEmail = () => new ApiError(403, "forbidden", "Moderators can't change their verified email here, because sign-in codes go to it. Ask the VoiceAp team.");
 
 export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
@@ -57,6 +70,8 @@ export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
     if (owner && owner.user_id !== userId) {
       throw new ApiError(409, "email_already_verified", "This email already verifies another VoiceAp account. Sign in to that account instead.");
     }
+
+    if (await swapsModeratorEmail(sql, userId, community.id, email)) throw moderatorEmail();
 
     const [counts] = await sql<{ perEmail: number; perUser: number }[]>`
       SELECT
@@ -118,6 +133,8 @@ export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
         SELECT default_affiliation, membership_valid_days FROM community_domains
         WHERE community_id = ${v.community_id} AND domain = ${domain}`;
       if (!rule) throw new ApiError(422, "invalid_domain", "This email domain is no longer accepted.");
+
+      if (await swapsModeratorEmail(tx, userId, v.community_id, v.email)) throw moderatorEmail();
 
       // The email might have been claimed by another account while this code was pending.
       const [emailRow] = await tx<{ id: string; user_id: string }[]>`

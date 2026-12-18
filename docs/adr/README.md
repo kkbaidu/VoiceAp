@@ -25,3 +25,4 @@ An ADR captures **one** important decision: the context, the choice, and its con
 | [0019](0019-web-page-for-moderators.md) | A web page for moderators, served by the API | Accepted |
 | [0020](0020-email-code-for-moderator-web-sign-in.md) | Email a code when moderators sign in on the web | Accepted |
 | [0021](0021-email-through-resend.md) | Send email through Resend | Accepted |
+| [0022](0022-confirm-phones-for-moderator-tools.md) | Confirm a phone before moderator tools open on it | Accepted |

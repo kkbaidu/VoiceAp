@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { eraseClosedAccounts } from "../src/lib/accounts.js";
 import { eraseDeletedVoices } from "../src/lib/erase.js";
-import { codeFromMail, config, setupTestEnv, signup, ugMember } from "./helpers.js";
+import { makeModerator, codeFromMail, config, setupTestEnv, signup, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 const DAY = 86_400_000;
@@ -42,9 +42,10 @@ describe("your data", () => {
   };
   const moderator = async () => {
     const m = await ugMember(env);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${m.id}`;
+    await makeModerator(env, m.id);
     return m;
   };
+  const signInModerator = async (m: { id: string; handle: string }) => { const auth = await signIn(m.handle); await makeModerator(env, m.id); return auth; };
   const openCase = async (id: string) => (await env.sql<{ id: string }[]>`SELECT id FROM moderation_cases WHERE target_id = ${id} AND status = 'open'`)[0]!.id;
 
   describe("erasing deleted voices", () => {
@@ -86,7 +87,7 @@ describe("your data", () => {
       await ok("DELETE", `/v1/posts/${bad.id}`, a.auth);
       later(40 * DAY);
       expect(await erase()).toBe(0);
-      await ok("POST", `/v1/mod/cases/${await openCase(bad.id)}/actions`, await signIn(mod.handle), { action: "warn", rule: 1 });
+      await ok("POST", `/v1/mod/cases/${await openCase(bad.id)}/actions`, await signInModerator(mod), { action: "warn", rule: 1 });
       later(29 * DAY);
       expect(await erase()).toBe(0);
       const [d] = await env.sql<{ id: string }[]>`SELECT id FROM moderation_actions`;
@@ -97,7 +98,7 @@ describe("your data", () => {
       await env.sql`UPDATE appeals SET status = 'upheld', decided_at = ${env.clock.now} WHERE id = ${ap!.id}`;
       expect(await erase()).toBe(1);
       // The moderators' record survives without the voice.
-      const modAuth = await signIn(mod.handle);
+      const modAuth = await signInModerator(mod);
       const [c] = await env.sql<{ id: string }[]>`SELECT id FROM moderation_cases`;
       expect((await ok("GET", `/v1/mod/cases/${c!.id}`, modAuth)).target.post).toBeNull();
     });

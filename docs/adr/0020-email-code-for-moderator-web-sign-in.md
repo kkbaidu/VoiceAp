@@ -22,5 +22,4 @@ On the web page for moderators ([ADR-0019](0019-web-page-for-moderators.md)), a 
 ## Consequences
 - Positive: a stolen password no longer opens the web page.
 - Negative / trade-offs: signing in depends on UG email arriving. Moderators without a verified community email can't use the page.
-- **Still open: the app.** Its sign-in takes only a password, and moderators can do the same work there. Until the app asks for a code too, a stolen password still gives someone moderator powers.
-- Follow-ups: ask for the same code before moderator tools open on a new phone.
+- The app had the same gap. [ADR-0022](0022-confirm-phones-for-moderator-tools.md) closes it.

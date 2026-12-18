@@ -5,7 +5,7 @@ import { SCREEN_REASONS, screenTermSchema, type ScreenReason } from "@voiceap/sh
 import { api, ApiError } from "../../lib/api";
 import { reasonLabel } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
-import { MembersOnly } from "../../components/Guard";
+import { ModeratorsOnly } from "../../components/ModeratorsOnly";
 import { PageHeader } from "../../components/ListRow";
 import { BackButton, Button, ErrorBox, Field, Screen } from "../../components/ui";
 
@@ -104,5 +104,5 @@ function Words() {
 }
 
 export default function Page() {
-  return <MembersOnly><Words /></MembersOnly>;
+  return <ModeratorsOnly><Words /></ModeratorsOnly>;
 }

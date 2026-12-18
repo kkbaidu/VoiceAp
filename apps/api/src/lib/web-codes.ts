@@ -35,13 +35,13 @@ export async function newSignInCode(d: Deps, userId: string): Promise<{ id: stri
 
 /**
  * Whose code this is, or an error. Any of their codes still running works, so an email that arrives late isn't
- * useless. A wrong guess counts against all of them.
+ * useless. A wrong guess counts against all of them. The web page shows who it is with its ticket; the app is signed in.
  */
-export async function useSignInCode(d: Deps, a: { ticket: string; code: string }): Promise<string> {
+export async function useSignInCode(d: Deps, a: { code: string } & ({ ticket: string } | { userId: string })): Promise<string> {
   const result = await d.sql.begin(async (tx) => {
     const [own] = await tx<{ user_id: string }[]>`
       SELECT s.user_id FROM web_sign_ins s JOIN users u ON u.id = s.user_id AND u.status = 'active'
-      WHERE s.ticket_hash = ${sha256(a.ticket)} AND s.used_at IS NULL AND s.expires_at > ${d.now}`;
+      WHERE ${"ticket" in a ? tx`s.ticket_hash = ${sha256(a.ticket)}` : tx`s.user_id = ${a.userId}`} AND s.used_at IS NULL AND s.expires_at > ${d.now} LIMIT 1`;
     if (!own) return { left: 0 };
     const live = await tx<{ id: string; code_hash: string; attempts: number }[]>`
       SELECT id, code_hash, attempts FROM web_sign_ins

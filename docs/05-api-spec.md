@@ -144,6 +144,9 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | POST | `/moderate/session` | `{ email, password }` → `202 { ticket, sentTo, expiresAt }` and an emailed code, or `201` signed in on a trusted computer. `403` for anyone who isn't a moderator. Counts towards the limit on wrong passwords; 5 unused codes an hour, 10 a day. **Built** |
 | POST | `/moderate/session/code` | `{ ticket, code, trust? }` → sets the cookie and returns `{ handle, displayName, communities, expiresAt, trusted }`. `422 code_invalid`, `410 code_expired`. **Built** |
 | GET / DELETE | `/moderate/session` | Who is signed in / sign out (`?forget=true` also stops trusting this computer). **Built** |
+| GET | `/v1/me/moderator-code` | In the app: whether this phone still needs a code, `{ needed, sendTo }`. Until it's confirmed, every `/mod/` endpoint answers `403 moderator_code_required`. **Built** |
+| POST | `/v1/me/moderator-code` | Email the code → `202 { sentTo, expiresAt }`. Same limits as the web page. **Built** |
+| POST | `/v1/me/moderator-code/confirm` | `{ code }` → `204`. `422 code_invalid`, `410 code_expired`. **Built** |
 
 ### 2.10 Account & privacy
 | Method | Path | Description |

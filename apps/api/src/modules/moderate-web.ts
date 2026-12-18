@@ -5,11 +5,11 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { loginSchema, webCodeSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { ApiError } from "../lib/errors.js";
-import { mailCode } from "../lib/mailer.js";
+import { findModerator, sendModeratorCode } from "../lib/moderators.js";
 import { findAccount } from "../lib/sign-in.js";
 import { parse } from "../lib/validate.js";
 import { WEB_HEADER, endWebSession, findWebSession, setCookie, startWebSession, webToken } from "../lib/web-session.js";
-import { TRUST_DAYS, cancelSignInCode, forgetDevice, isTrusted, newSignInCode, trustDevice, useSignInCode } from "../lib/web-codes.js";
+import { TRUST_DAYS, forgetDevice, isTrusted, trustDevice, useSignInCode } from "../lib/web-codes.js";
 
 const file = (name: string) => fileURLToPath(new URL(`../web/${name}`, import.meta.url));
 
@@ -47,21 +47,10 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
   app.get("/moderate/style.css", async (_req, reply) => send(reply, "text/css", await readFile(file("moderate.css"), "utf8")));
   app.get("/moderate/app.js", async (_req, reply) => send(reply, "text/javascript", await buildScript()));
 
-  async function describe(userId: string) {
-    const [me] = await sql<{ handle: string; displayName: string; communities: { slug: string; shortName: string; email: string | null }[] | null }[]>`
-      SELECT pr.handle, pr.display_name AS "displayName",
-        (SELECT json_agg(json_build_object('slug', c.slug, 'shortName', c.short_name, 'email', e.email) ORDER BY c.name)
-           FROM memberships m JOIN communities c ON c.id = m.community_id
-           LEFT JOIN user_emails e ON e.id = m.verified_via_email_id AND e.user_id = m.user_id AND e.verified_at IS NOT NULL
-           WHERE m.user_id = pr.user_id AND m.role IN ('moderator','admin') AND m.status = 'active'
-             AND (m.expires_at IS NULL OR m.expires_at > ${ctx.now()})) AS communities
-      FROM profiles pr WHERE pr.user_id = ${userId}`;
-    if (!me?.communities) throw new ApiError(403, "forbidden", "Only moderators can use this page.");
-    return {
-      /** Where codes go: the community email, not the sign-in one, which may be all a thief needs to reset the password. */
-      email: me.communities.find((c) => c.email)?.email ?? null,
-      me: { handle: me.handle, displayName: me.displayName, communities: me.communities.map(({ slug, shortName }) => ({ slug, shortName })) },
-    };
+  async function moderator(userId: string) {
+    const m = await findModerator(sql, userId, ctx.now());
+    if (!m) throw new ApiError(403, "forbidden", "Only moderators can use this page.");
+    return { all: m, me: { handle: m.handle, displayName: m.displayName, communities: m.communities } };
   }
   const ours = (req: FastifyRequest) => {
     if (req.headers[WEB_HEADER] !== "1") throw new ApiError(403, "forbidden", "Use the moderator page to sign in.");
@@ -69,7 +58,7 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
   const codes = () => ({ sql, secret: config.OTP_SECRET, now: ctx.now() });
 
   async function enter(req: FastifyRequest, reply: FastifyReply, userId: string, trusted: boolean) {
-    const { me } = await describe(userId); // before starting a session: people without the role get none
+    const { me } = await moderator(userId); // before starting a session: people without the role get none
     const old = webToken(config, req);
     if (old) await endWebSession(sql, old, ctx.now());
     const expiresAt = await startWebSession({ sql, config, now: ctx.now() }, reply, userId, req.headers["user-agent"]);
@@ -82,22 +71,10 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
     const { email, password } = parse(loginSchema, req.body);
     const account = await findAccount(ctx, { email, password, ip: req.ip });
     if (account.deletedUntil) throw new ApiError(403, "account_deleted", "You deleted this account. To use it again, restore it in the app first.");
-    const { email: sendTo, me } = await describe(account.id);
+    const { all, me } = await moderator(account.id);
     if (await isTrusted(sql, account.id, webToken(config, req, "trust"), ctx.now())) return enter(req, reply, account.id, true);
-    if (!sendTo) throw new ApiError(403, "forbidden", "Verify your community email in the app first. We send a code there to sign you in.");
-
-    const { id, ticket, code, expiresAt } = await newSignInCode(codes(), account.id);
-    await mailCode(ctx.mailer, req.log, {
-      to: sendTo,
-      subject: `${code} is your VoiceAp moderator code`,
-      text: [
-        `Your code to sign in to the VoiceAp ${me.communities[0]!.shortName} moderator page is: ${code}`, "",
-        "It expires in 10 minutes. Don't share it with anyone: VoiceAp will never ask you for it.", "",
-        "If this wasn't you, someone knows your password. Choose a new one now: open the app's sign-in page and tap \"Forgot password?\".",
-      ].join("\n"),
-    }, () => cancelSignInCode(sql, id)); // never arrived, so it doesn't count towards the limit
-    const [name, domain] = sendTo.split("@");
-    return reply.status(202).send({ data: { ticket, sentTo: `${name![0]}•••@${domain}`, expiresAt } });
+    const sent = await sendModeratorCode(ctx, req.log, account.id, all, `sign in to the VoiceAp ${me.communities[0]!.shortName} moderator page`);
+    return reply.status(202).send({ data: sent });
   });
 
   // Step 2: the code.
@@ -105,7 +82,7 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
     ours(req);
     const { ticket, code, trust } = parse(webCodeSchema, req.body);
     const userId = await useSignInCode(codes(), { ticket, code });
-    await describe(userId);
+    await moderator(userId);
     if (trust) setCookie(reply, config, "trust", await trustDevice(sql, userId, ctx.now()), TRUST_DAYS * 86_400);
     return enter(req, reply, userId, trust);
   });
@@ -114,7 +91,7 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
     const token = webToken(config, req);
     const s = token && await findWebSession(sql, token, ctx.now());
     if (!s) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
-    const { me } = await describe(s.userId);
+    const { me } = await moderator(s.userId);
     return { data: { ...me, expiresAt: s.expiresAt, trusted: await isTrusted(sql, s.userId, webToken(config, req, "trust"), ctx.now()) } };
   });
 

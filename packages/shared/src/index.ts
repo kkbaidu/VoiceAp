@@ -136,6 +136,7 @@ export type ApiErrorCode =
   | "suspended"
   | "sharing_off"
   | "account_deleted"
+  | "moderator_code_required"
   | "blocked"
   | "internal_error";
 

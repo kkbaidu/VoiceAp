@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setupTestEnv, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 
@@ -10,7 +10,7 @@ describe("appeals", () => {
   const post = async (auth: Auth, body: string) => (await req("POST", "/v1/communities/ug/posts", auth, { body })).json().data;
   async function moderator() {
     const m = await ugMember(env);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${m.id}`;
+    await makeModerator(env, m.id);
     return m;
   }
   const notices = async (auth: Auth) => (await req("GET", "/v1/notifications", auth)).json().data;
@@ -94,7 +94,7 @@ describe("appeals", () => {
     expect((await req("GET", "/v1/communities/ug/mod/appeals", other.auth)).statusCode).toBe(403);
 
     // A moderator never sees their own appeal in the queue.
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${author.id}`;
+    await makeModerator(env, author.id);
     await req("POST", "/v1/appeals", author.auth, { actionId, statement: "I think this was a mistake." });
     expect((await req("GET", "/v1/communities/ug/mod/appeals", author.auth)).json().data).toEqual([]);
     expect((await req("GET", "/v1/communities/ug/mod/appeals", mod.auth)).json().data).toHaveLength(1);

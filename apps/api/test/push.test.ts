@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { expoPush, memoryPush, type PushMessage } from "../src/lib/push.js";
 import { checkPushReceipts, sendPushes } from "../src/lib/push-worker.js";
-import { setupTestEnv, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, ugMember } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof ugMember>>;
 const MIN = 60_000;
@@ -109,7 +109,7 @@ describe("push notifications", () => {
 
   it("doesn't reveal what a moderator notice is about, and can't be switched off", async () => {
     const { ama, kofi } = await pair();
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${kofi.id}`;
+    await makeModerator(env, kofi.id);
     await req("PATCH", "/me/notification-prefs", ama.auth, { replies: false, mentions: false, quotes: false, revoices: false, likes: false, follows: false });
     const id = await voice(ama, "something awful");
     await req("POST", "/reports", kofi.auth, { targetType: "post", targetId: id, reason: "harassment" });

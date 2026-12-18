@@ -264,7 +264,7 @@ describe("the web page for moderators", () => {
       await env.sql`UPDATE memberships SET verified_via_email_id = NULL WHERE user_id = ${m.id}`;
       const r = await signIn(m.handle);
       expect(r.statusCode).toBe(403);
-      expect(r.json().error.message).toContain("Verify your community email");
+      expect(r.json().error.message).toContain("no verified community email");
     });
 
     it("skips the code on a trusted computer for 30 days, for that person only", async () => {

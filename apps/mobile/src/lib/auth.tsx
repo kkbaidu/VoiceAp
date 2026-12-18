@@ -11,6 +11,9 @@ interface AuthState {
   memberships: Membership[];
   /** The UG membership, if the user has an active one. */
   ug: Membership | null;
+  /** Whether this phone has passed the moderator code, as far as the app knows. The API has the last word. */
+  moderatorConfirmed: boolean;
+  setModeratorConfirmed(): void;
   signUp(input: { email: string; password: string; handle: string; displayName: string }): Promise<void>;
   signIn(input: { email: string; password: string; restore?: boolean }): Promise<void>;
   /** Try the saved session again after `unreachable`. */
@@ -26,6 +29,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [me, setMe] = useState<Me | null>(null);
   const [memberships, setMemberships] = useState<Membership[]>([]);
+  const [moderatorConfirmed, setConfirmed] = useState(false);
+  const setModeratorConfirmed = useCallback(() => setConfirmed(true), []);
 
   const reload = useCallback(async () => {
     const [meRes, mRes] = await Promise.all([
@@ -41,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearPush();
     setMe(null);
     setMemberships([]);
+    setConfirmed(false); // it belongs to the sign-in that just ended
     setStatus("signedOut");
   }, []);
 
@@ -68,6 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       me,
       memberships,
       ug,
+      moderatorConfirmed,
+      setModeratorConfirmed,
       reload,
       restore,
       async signUp(input) {
@@ -86,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         reset();
       },
     };
-  }, [status, me, memberships, reload, restore, reset]);
+  }, [status, me, memberships, moderatorConfirmed, setModeratorConfirmed, reload, restore, reset]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

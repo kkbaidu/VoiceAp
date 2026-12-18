@@ -7,7 +7,7 @@ import { extractHashtags, extractLinks, extractMentions, splitEntities } from "@
 import { fetchLinks, readPreview, sweepLinks } from "../src/lib/links.js";
 import { processLinkImage } from "../src/lib/media.js";
 import { cleanUrl, isPublicAddress, webFetcher } from "../src/lib/web.js";
-import { setupTestEnv, signup, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, signup, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 const html = (url: string, body: string, type = "text/html; charset=utf-8") => ({ url, type, body: Buffer.from(body) });
@@ -100,7 +100,7 @@ describe("links in voices", () => {
   it("still shows moderators the card on a removed voice", async () => {
     await newsPage();
     const [a, mod] = [await ugMember(env), await ugMember(env)];
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${mod.id}`;
+    await makeModerator(env, mod.id);
     const p = await post(a.auth, NEWS);
     await work();
     const { link } = await load(a.auth, p.id);

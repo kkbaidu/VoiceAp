@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { eraseClosedAccounts } from "../src/lib/accounts.js";
-import { codeFromMail, config, setupTestEnv, signup, ugMember, verifyUg } from "./helpers.js";
+import { makeModerator, codeFromMail, config, setupTestEnv, signup, ugMember, verifyUg } from "./helpers.js";
 
 type Auth = Record<string, string>;
 const DAY = 86_400_000;
@@ -157,11 +157,15 @@ describe("accounts", () => {
 
     it("doesn't get anyone out of a ban, a suspension or an open report", async () => {
       const [a, s, mod] = [await ugMember(env), await ugMember(env), await ugMember(env)];
-      await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${mod.id}`;
+      await makeModerator(env, mod.id);
       const decide = async (targetId: string, body: object) => {
         await req("POST", "/v1/reports", mod.auth, { targetType: "user", targetId, reason: "harassment", community: "ug" });
         const [c] = await env.sql<{ id: string }[]>`SELECT id FROM moderation_cases WHERE target_id = ${targetId} AND status = 'open'`;
-        return async () => expect((await req("POST", `/v1/mod/cases/${c!.id}/actions`, tokens(await login(mod.handle)), body)).statusCode).toBe(201);
+        return async () => {
+          const auth = tokens(await login(mod.handle));
+          await makeModerator(env, mod.id); // confirms the new sign-in
+          expect((await req("POST", `/v1/mod/cases/${c!.id}/actions`, auth, body)).statusCode).toBe(201);
+        };
       };
       const ban = await decide(a.id, { action: "ban", rule: 1, note: "test" });
       const suspend = await decide(s.id, { action: "suspend", rule: 1, suspensionHours: 168, note: "test" });

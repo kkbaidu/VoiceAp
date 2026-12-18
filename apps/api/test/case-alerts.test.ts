@@ -24,6 +24,7 @@ describe("alerts about urgent cases", () => {
   async function moderator(role = "moderator") {
     const m = await ugMember(env);
     await setRole(m, role);
+    await env.sql`UPDATE sessions SET mod_confirmed_at = now() WHERE user_id = ${m.id}`;
     await req("POST", "/me/devices", m.auth, { pushToken: `ExponentPushToken[${m.handle}]`, platform: "ios" });
     return m;
   }

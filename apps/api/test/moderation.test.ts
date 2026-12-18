@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setupTestEnv, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, ugMember } from "./helpers.js";
 
 type Auth = Record<string, string>;
 
@@ -13,7 +13,7 @@ describe("reports and moderation", () => {
   const queue = async (auth: Auth, status = "open") => (await req("GET", `/v1/communities/ug/mod/cases?status=${status}`, auth)).json().data;
   async function moderator(handle?: string) {
     const m = await ugMember(env, handle);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${m.id}`;
+    await makeModerator(env, m.id);
     return m;
   }
 

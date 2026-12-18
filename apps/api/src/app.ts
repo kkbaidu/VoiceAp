@@ -23,6 +23,8 @@ import { exportRoutes } from "./modules/export.js";
 import { screeningRoutes } from "./modules/screening.js";
 import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
+import { moderatorCodeRoutes } from "./modules/moderator-code.js";
+import { findModerator } from "./lib/moderators.js";
 import { moderateWeb } from "./modules/moderate-web.js";
 import { findWebSession, webToken } from "./lib/web-session.js";
 
@@ -46,8 +48,11 @@ export interface Ctx extends Required<Deps> {
   optionalUser(req: FastifyRequest): Promise<string | null>;
 }
 
-/** The only endpoints a web session works on. Everything else needs the app's own sign-in. */
-const WEB_ROUTES = /^\/v1\/(communities\/:slug\/)?mod\//;
+/**
+ * Moderator endpoints. A web session works only on these; an app session only once its phone is confirmed with a code.
+ * Any new endpoint that gives moderator powers must start with one of these paths.
+ */
+const MOD_ROUTES = /^\/v1\/(communities\/:slug\/)?mod\//;
 
 export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({
@@ -61,25 +66,32 @@ export function buildApp(deps: Deps): FastifyInstance {
     web: webFetcher(),
     ...deps,
     async requireSession(req) {
+      const forModerators = MOD_ROUTES.test(req.routeOptions.url ?? "");
       const header = req.headers.authorization;
       if (!header) {
-        const token = WEB_ROUTES.test(req.routeOptions.url ?? "") ? webToken(deps.config, req) : null;
+        const token = forModerators ? webToken(deps.config, req) : null;
         const session = token && await findWebSession(deps.sql, token, ctx.now());
         if (!session) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
         return { userId: session.userId, sessionId: session.sessionId };
       }
       const [scheme, token] = header.split(" ");
       if (scheme !== "Bearer" || !token) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+      let session: { userId: string; sessionId: string; confirmed: boolean };
       try {
         const { userId, sessionId } = await verifyAccessToken(deps.config.JWT_SECRET, token);
-        const [row] = await deps.sql<{ ok: boolean }[]>`
-          SELECT true AS ok FROM sessions s JOIN users u ON u.id = s.user_id
+        const [row] = await deps.sql<{ confirmed: boolean }[]>`
+          SELECT s.mod_confirmed_at IS NOT NULL AS confirmed FROM sessions s JOIN users u ON u.id = s.user_id
           WHERE s.id = ${sessionId} AND s.user_id = ${userId} AND s.revoked_at IS NULL AND u.status = 'active'`;
         if (!row) throw new Error("session gone");
-        return { userId, sessionId };
+        session = { userId, sessionId, confirmed: row.confirmed };
       } catch {
         throw new ApiError(401, "unauthenticated", "Your session has expired. Sign in again.");
       }
+      // Everyone else goes on to the usual "only moderators" answer.
+      if (forModerators && !session.confirmed && await findModerator(deps.sql, session.userId, ctx.now())) {
+        throw new ApiError(403, "moderator_code_required", "Confirm this phone with a code before using moderator tools.");
+      }
+      return { userId: session.userId, sessionId: session.sessionId };
     },
     async optionalUser(req) {
       return req.headers.authorization ? (await ctx.requireSession(req)).userId : null;
@@ -123,6 +135,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     safetyRoutes(v1, ctx);
     moderationRoutes(v1, ctx);
     screeningRoutes(v1, ctx);
+    moderatorCodeRoutes(v1, ctx);
     appealRoutes(v1, ctx);
     searchRoutes(v1, ctx);
     mediaRoutes(v1, ctx);

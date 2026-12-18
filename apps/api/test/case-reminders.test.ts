@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { remindOverdueCases } from "../src/lib/cases.js";
 import { memoryPush } from "../src/lib/push.js";
 import { sendPushes } from "../src/lib/push-worker.js";
-import { setupTestEnv, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, ugMember } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof ugMember>>;
 const MIN = 60_000;
@@ -25,7 +25,7 @@ describe("reminders about undecided urgent cases", () => {
   const pass = (ms: number) => { env.clock.now = new Date(env.clock.now.getTime() + ms); };
   async function moderator() {
     const m = await ugMember(env);
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${m.id}`;
+    await makeModerator(env, m.id);
     await req("POST", "/me/devices", m.auth, { pushToken: `ExponentPushToken[${m.handle}]`, platform: "ios" });
     return m;
   }

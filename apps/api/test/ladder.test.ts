@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { departsFromLadder, suggestedStep } from "@voiceap/shared";
-import { setupTestEnv, ugMember } from "./helpers.js";
+import { makeModerator, setupTestEnv, ugMember } from "./helpers.js";
 
 type User = Awaited<ReturnType<typeof ugMember>>;
 const DAY = 86_400_000;
@@ -30,7 +30,7 @@ describe("strike ladder", () => {
   const pass = (ms: number) => { env.clock.now = new Date(env.clock.now.getTime() + ms); };
   async function setup() {
     const [author, reporter, mod] = [await ugMember(env), await ugMember(env), await ugMember(env)];
-    await env.sql`UPDATE memberships SET role = 'moderator' WHERE user_id = ${mod.id}`;
+    await makeModerator(env, mod.id);
     return { author, reporter, mod };
   }
   const voice = async (u: User, body: string) => {

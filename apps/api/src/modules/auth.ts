@@ -15,12 +15,12 @@ const REFRESH_TTL_DAYS = 90;
 export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
 
-  async function issueSession(userId: string, userAgent: string | undefined) {
+  async function issueSession(userId: string, userAgent: string | undefined, modConfirmedAt: Date | null = null) {
     const sessionId = newId();
     const refreshToken = newRefreshToken();
     const expires = new Date(ctx.now().getTime() + REFRESH_TTL_DAYS * 86_400_000);
-    await sql`INSERT INTO sessions (id, user_id, refresh_token_hash, user_agent, expires_at)
-              VALUES (${sessionId}, ${userId}, ${sha256(refreshToken)}, ${userAgent ?? null}, ${expires})`;
+    await sql`INSERT INTO sessions (id, user_id, refresh_token_hash, user_agent, expires_at, mod_confirmed_at)
+              VALUES (${sessionId}, ${userId}, ${sha256(refreshToken)}, ${userAgent ?? null}, ${expires}, ${modConfirmedAt})`;
     return { sessionId, accessToken: await signAccessToken(ctx.config.JWT_SECRET, userId, sessionId), refreshToken };
   }
 
@@ -57,12 +57,12 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
   // Rotating refresh tokens: each token works once.
   app.post("/auth/refresh", async (req) => {
     const { refreshToken } = parse(refreshSchema, req.body);
-    const [session] = await sql<{ id: string; user_id: string }[]>`
+    const [session] = await sql<{ id: string; user_id: string; mod_confirmed_at: Date | null }[]>`
       UPDATE sessions SET revoked_at = now()
       WHERE refresh_token_hash = ${sha256(refreshToken)} AND kind = 'app' AND revoked_at IS NULL AND expires_at > ${ctx.now()}
-      RETURNING id, user_id`;
+      RETURNING id, user_id, mod_confirmed_at`;
     if (!session) throw new ApiError(401, "unauthenticated", "Your session has expired. Sign in again.");
-    const { sessionId, ...tokens } = await issueSession(session.user_id, req.headers["user-agent"]);
+    const { sessionId, ...tokens } = await issueSession(session.user_id, req.headers["user-agent"], session.mod_confirmed_at);
     // Same phone, new session: keep its push notifications going.
     await sql`UPDATE devices SET session_id = ${sessionId} WHERE session_id = ${session.id}`;
     return { data: tokens };
