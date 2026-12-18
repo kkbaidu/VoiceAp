@@ -19,6 +19,7 @@ import { searchRoutes } from "./modules/search.js";
 import { mediaRoutes } from "./modules/media.js";
 import { sharePages, shareRoutes } from "./modules/share.js";
 import { accountRoutes } from "./modules/accounts.js";
+import { exportRoutes } from "./modules/export.js";
 import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
 
@@ -101,6 +102,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   app.register(async (v1) => {
     authRoutes(v1, ctx);
     accountRoutes(v1, ctx);
+    exportRoutes(v1, ctx);
     communityRoutes(v1, ctx);
     postRoutes(v1, ctx);
     userRoutes(v1, ctx);

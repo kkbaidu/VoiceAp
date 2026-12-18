@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { router } from "expo-router";
 import { ACCOUNT_GRACE_DAYS, deleteAccountSchema } from "@voiceap/shared";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
@@ -42,6 +43,7 @@ function DeleteAccount() {
               <Text style={{ flex: 1, color: t.ink, fontSize: 16, lineHeight: 23 }}>{f}</Text>
             </View>
           ))}
+          <Button title="Download your data first" variant="text" onPress={() => router.push("/settings/download-data")} />
           <Field label="Your password" value={password} onChangeText={(v) => { form.clear("password"); setPassword(v); }} error={form.fieldErrors.password}
             secureTextEntry autoComplete="current-password" textContentType="password" />
           <ErrorBox message={form.error} />

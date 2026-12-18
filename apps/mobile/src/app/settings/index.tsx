@@ -27,6 +27,7 @@ function Settings() {
         <ListRow icon="mute" label="Muted accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "muted" } })} />
         <ListRow icon="block" label="Blocked accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "blocked" } })} />
         <SectionTitle>Account</SectionTitle>
+        <ListRow icon="download" label="Download your data" detail="A copy of your profile, voices and photos" onPress={() => router.push("/settings/download-data")} />
         <ListRow
           icon="signout" label="Sign out" destructive
           onPress={() => Alert.alert("Sign out of VoiceAp?", undefined, [

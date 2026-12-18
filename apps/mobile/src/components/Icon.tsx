@@ -36,6 +36,7 @@ const ICONS = {
   search: { ios: "magnifyingglass", android: "search" },
   bell: { ios: "bell", android: "notifications" },
   share: { ios: "square.and.arrow.up", android: "share" },
+  download: { ios: "square.and.arrow.down", android: "download" },
   lock: { ios: "lock", android: "lock" },
   link: { ios: "link", android: "link" },
   mention: { ios: "at", android: "alternate_email" },

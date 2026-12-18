@@ -5,6 +5,7 @@ import { z } from "zod";
 import { splitEntities } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
+import { esc } from "../lib/html.js";
 import { mediaJson } from "../lib/media.js";
 import { canShare, loadPostForMember } from "./posts.js";
 import { parse } from "../lib/validate.js";
@@ -96,8 +97,6 @@ ${p.kind === "quote" ? `<p class="note">Quotes a voice that members can see in t
     }));
   });
 }
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** Links work; hashtags and mentions stay plain text, since they lead to members-only pages. */
 const richText = (body: string) => splitEntities(body).map((p) =>

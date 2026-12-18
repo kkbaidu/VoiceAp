@@ -60,7 +60,7 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 | Minimality | Only collect what's needed: no IP-based location profiling, no contacts upload in MVP, optional profile fields |
 | Openness | Clear, short Privacy Policy; just-in-time explanations ("We use your UG email only to confirm you're at UG; other users can't see it") |
 | Security | Controls above |
-| Data-subject rights | In-app correction and deletion (built), data export (**not built yet**); contact for requests. Say in the Privacy Policy that a ban outlives the account as a keyed hash of the UG email |
+| Data-subject rights | In-app correction, deletion and download (all built). The download leaves out who reported you, who moderated, other people's words and photos moderators took down; contact for requests. Say in the Privacy Policy that a ban outlives the account as a keyed hash of the UG email |
 | Cross-border transfer | If servers are outside Ghana, document the safeguards (provider DPAs, encryption) and disclose in the policy |
 | Push notifications | Text goes through Expo, Apple and Google (outside Ghana): name them in the Privacy Policy. People can leave voice text out of notifications; moderator notices never say what they are about; off by default on the server |
 | Retention | See retention table in [04-data-model](04-data-model.md#7-data-retention) |
@@ -70,6 +70,6 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 - We never show your institutional email to other users.
 - We never sell your personal data.
 - We don't track your location.
-- You can download or delete your data at any time. *(Don't publish this until the download is built.)*
+- You can download or delete your data at any time.
 
 > Have the Privacy Policy and Terms reviewed by a Ghanaian lawyer. Templates from other apps don't cover Act 843 properly.

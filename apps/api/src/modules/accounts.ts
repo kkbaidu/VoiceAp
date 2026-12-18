@@ -6,7 +6,7 @@ import { generateOtp, hashEmail, hashOtp, hashPassword, safeEqualHex } from "../
 import { ApiError } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
 import { checkPassword, forgetAttempts } from "../lib/password-guard.js";
-import type { Mail } from "../lib/mailer.js";
+import { mailLater, type Mail } from "../lib/mailer.js";
 import { parse } from "../lib/validate.js";
 
 const CODE_TTL_MS = 10 * 60_000;
@@ -17,8 +17,7 @@ export const longDate = (d: Date) => d.toLocaleDateString("en-GB", { day: "numer
 
 export function accountRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
-  // Not waited for: a slower answer would give away which addresses have accounts, and the action itself has worked.
-  const sendLater = (mail: Mail) => void ctx.mailer.send(mail).catch((e) => app.log.error(e, "couldn't send an account email"));
+  const sendLater = (mail: Mail) => mailLater(ctx.mailer, app.log, mail);
 
   // Always the same answer, so nobody can find out who has an account.
   app.post("/auth/password/forgot", async (req, reply) => {
@@ -71,6 +70,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       // Whoever knew the old password is signed out everywhere.
       await tx`UPDATE sessions SET revoked_at = ${now} WHERE user_id = ${match.user_id} AND revoked_at IS NULL`;
       await tx`DELETE FROM devices WHERE user_id = ${match.user_id}`;
+      await tx`UPDATE data_exports SET expires_at = ${now} WHERE user_id = ${match.user_id} AND expires_at > ${now}`;
       await forgetAttempts(tx, ctx.config.OTP_SECRET, email);
       return true;
     });

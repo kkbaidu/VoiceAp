@@ -46,6 +46,10 @@ const codeSchema = z.string().trim().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 export const resetPasswordSchema = z.object({ email: emailSchema, code: codeSchema, password: passwordSchema });
 export const deleteAccountSchema = z.object({ password: z.string().min(1, "Enter your password").max(200) });
+/** Downloading a copy of your data. */
+export const exportDataSchema = deleteAccountSchema;
+/** A deleted voice is erased for good after this long. */
+export const DELETED_VOICE_DAYS = 30;
 
 export const refreshSchema = z.object({ refreshToken: z.string().min(20).max(200) });
 

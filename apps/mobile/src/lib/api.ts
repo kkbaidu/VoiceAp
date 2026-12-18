@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import type { ApiErrorCode } from "@voiceap/shared";
 
@@ -81,6 +82,17 @@ export async function api<T = unknown>(method: Method, path: string, body?: unkn
 export async function uploadFile<T>(path: string, uri: string, type: string): Promise<T> {
   const data = await (await fetch(uri)).blob();
   return send<T>("POST", path, { type, data });
+}
+
+/** Save a file from the API in the app's temporary folder. Call it right after another request, so the session is fresh. */
+export async function downloadFile(path: string, name: string): Promise<File> {
+  try {
+    return await File.downloadFileAsync(`${API_BASE}${path}`, new File(Paths.cache, name), {
+      headers: accessToken ? { authorization: `Bearer ${accessToken}` } : {}, idempotent: true,
+    });
+  } catch {
+    throw new ApiError(0, "network_error", "The download didn't finish. Check your connection and try again.");
+  }
 }
 
 async function send<T>(method: Method, path: string, body: { type: string; data: string | Blob } | null, retry = true): Promise<T> {

@@ -30,6 +30,8 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | POST | `/auth/password/forgot` | **Built.** `{ email }` → 202 `{ expiresAt }`, the same whether or not the address has an account. 5 codes an hour per address |
 | POST | `/auth/password/reset` | **Built.** `{ email, code, password }` → 204. Signs out every device. 5 wrong guesses cancel the codes |
 | POST | `/me/delete` | **Built.** `{ password }` → `{ erasedAt }`. Closes the account at once and erases it after 30 days. Wrong passwords count towards the sign-in limit |
+| POST | `/me/export` | **Built.** `{ password }` → 201 `{ id, expiresAt }`. 3 a day; wrong passwords count towards the sign-in limit; the account gets an email |
+| GET | `/me/export/{id}` | **Built.** A zip with a readable page, `data.json` and photos, for 15 minutes |
 | GET | `/auth/sessions` · DELETE `/auth/sessions/{id}` | See / revoke devices |
 
 ### 2.2 Communities & verification
