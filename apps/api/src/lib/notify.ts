@@ -5,7 +5,7 @@ import { newId } from "./ids.js";
 interface NotifyInput {
   recipientId: string;
   actorId: string;
-  type: "like" | "reply" | "follow";
+  type: "like" | "reply" | "follow" | "revoice" | "quote" | "mention";
   communityId?: string | null;
   postId?: string | null;
   now: Date;
@@ -37,9 +37,9 @@ export async function notifyModeration(sql: Queryable, n: { recipientId: string;
 }
 
 /** Remove a like/follow notification when the action is undone. */
-export async function unnotify(sql: Queryable, n: { actorId: string; type: "like" | "follow"; postId?: string; recipientId?: string }): Promise<void> {
-  if (n.type === "like") {
-    await sql`DELETE FROM notifications WHERE type = 'like' AND actor_id = ${n.actorId} AND post_id = ${n.postId!}`;
+export async function unnotify(sql: Queryable, n: { actorId: string; type: "like" | "follow" | "revoice"; postId?: string; recipientId?: string }): Promise<void> {
+  if (n.type === "like" || n.type === "revoice") {
+    await sql`DELETE FROM notifications WHERE type = ${n.type} AND actor_id = ${n.actorId} AND post_id = ${n.postId!}`;
   } else {
     await sql`DELETE FROM notifications WHERE type = 'follow' AND actor_id = ${n.actorId} AND recipient_id = ${n.recipientId!}`;
   }

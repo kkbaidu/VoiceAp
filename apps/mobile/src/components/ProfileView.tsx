@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { Image } from "expo-image";
 import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../lib/api";
+import { assetUrl } from "../lib/media";
 import { useAuth } from "../lib/auth";
 import { useFeed } from "../lib/useFeed";
 import { campusLine, type Profile } from "../lib/types";
@@ -52,7 +54,8 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
 
   const header = (
     <View style={{ borderBottomWidth: 1, borderBottomColor: t.line, paddingBottom: 14 }}>
-      <View style={{ height: 110, backgroundColor: "#2F4A75" }}>
+      <View style={{ height: 130, backgroundColor: "#2F4A75" }}>
+        {p.bannerUrl ? <Image accessibilityElementsHidden source={{ uri: assetUrl(p.bannerUrl) }} contentFit="cover" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} /> : null}
         {showBack ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} hitSlop={6}
             style={{ position: "absolute", left: 12, top: 8, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.3)", alignItems: "center", justifyContent: "center" }}>
@@ -63,7 +66,7 @@ export function ProfileView({ handle, showBack }: { handle: string; showBack: bo
       <View style={{ paddingHorizontal: 16 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginTop: -34, paddingBottom: 2 }}>
           <View style={{ borderWidth: 4, borderColor: t.bg, borderRadius: 40 }}>
-            <Avatar name={p.displayName} seed={p.id} size={72} />
+            <Avatar name={p.displayName} seed={p.id} url={p.avatarUrl} size={72} />
           </View>
           {isMe ? (
             <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>

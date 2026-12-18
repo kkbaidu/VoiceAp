@@ -28,7 +28,7 @@
 - [ ] Parameterised queries only (ORM), no string-built SQL
 - [ ] Output encoding; strict Content-Security-Policy on web
 - [ ] CSRF protection for cookie-based web sessions
-- [ ] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
+- [x] Upload checks: type sniffing, size limit, strip EXIF/GPS metadata from images (protects people's locations!)
 - [ ] Short-lived access tokens (15 min), rotating refresh tokens with reuse detection
 
 **Infrastructure**

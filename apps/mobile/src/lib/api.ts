@@ -73,23 +73,33 @@ async function refresh(): Promise<boolean> {
 
 type Method = "GET" | "POST" | "PATCH" | "DELETE";
 
-export async function api<T = unknown>(method: Method, path: string, body?: unknown, retry = true): Promise<T> {
+export async function api<T = unknown>(method: Method, path: string, body?: unknown): Promise<T> {
+  return send<T>(method, path, body === undefined ? null : { type: "application/json", data: JSON.stringify(body) });
+}
+
+/** Send a file from the phone as the request body. */
+export async function uploadFile<T>(path: string, uri: string, type: string): Promise<T> {
+  const data = await (await fetch(uri)).blob();
+  return send<T>("POST", path, { type, data });
+}
+
+async function send<T>(method: Method, path: string, body: { type: string; data: string | Blob } | null, retry = true): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method,
       headers: {
-        ...(body !== undefined ? { "content-type": "application/json" } : {}),
+        ...(body ? { "content-type": body.type } : {}),
         ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body?.data,
     });
   } catch {
     throw new ApiError(0, "network_error", "Can't reach VoiceAp. Check your connection and try again.");
   }
 
   if (res.status === 401 && retry && accessToken && !path.startsWith("/auth/")) {
-    if (await refresh()) return api<T>(method, path, body, false);
+    if (await refresh()) return send<T>(method, path, body, false);
     await tokens.clear();
     onSignedOut();
   }

@@ -109,7 +109,7 @@ function Queue() {
               <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>
                 {c.target.type === "post" ? "Voice" : "Account"} · {c.target.user.displayName} @{c.target.user.handle}
               </Text>
-              {c.target.post ? <Text numberOfLines={2} style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{c.target.post.body}</Text> : null}
+              {c.target.post ? <Text numberOfLines={2} style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{c.target.post.body || (c.target.post.media.length === 1 ? "Photo" : "Photos")}</Text> : null}
               <Text style={{ color: t.muted, fontSize: 13 }}>
                 {c.reportCount} {c.reportCount === 1 ? "report" : "reports"}: {reasons}
                 {c.status === "resolved" && c.target.post ? ` · ${c.target.post.state === "removed" ? ACTION_LABEL.remove : "Voice " + c.target.post.state}` : ""}

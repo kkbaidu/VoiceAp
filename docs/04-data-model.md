@@ -258,6 +258,8 @@ erDiagram
 ```
 
 **Notes**
+- **As built (migration 007):** `media` has `purpose` (post, avatar, banner), a random `key` that names the files and links, and `attached_at` (null until used); no `status` or `blurhash` yet, because processing happens during the upload. `posts.media_count` lets a voice have no text if it has photos. Profiles point at their photos with `avatar_media_id` and `banner_media_id`.
+- **As built (migration 005):** `revoice_of_id` cascades on delete; `quote_of_id` is set to null if the quoted voice is ever hard-deleted (normally voices are soft-deleted and the quote shows "unavailable"). Mentions are stored only for members of the voice's community.
 - A **revoice** is a row in `posts` with `kind='revoice'` and empty body, so it shows up in timelines naturally. `UNIQUE (author_id, revoice_of_id) WHERE kind='revoice'` stops double revoicing.
 - Counters (`like_count`, etc.) are **denormalised** for fast reads, updated in the same transaction or by a worker; a nightly job reconciles drift.
 - `deleted_at` = soft delete (keeps threads intact, shows "This voice was deleted"). A purge job hard-deletes content 30 days later, per the privacy policy.
@@ -265,7 +267,7 @@ erDiagram
   - `posts (community_id, created_at DESC) WHERE deleted_at IS NULL AND moderation_state='visible'` — community feed.
   - `posts (author_id, created_at DESC)` — profile timeline.
   - `posts (root_id, created_at)` — thread view.
-  - GIN index on `to_tsvector(body)` — search in MVP.
+  - GIN index on `to_tsvector('english', body)` — search in MVP (built in migration 006, with trigram indexes on handles, display names and hashtags).
 
 ## 3. Social graph & notifications
 

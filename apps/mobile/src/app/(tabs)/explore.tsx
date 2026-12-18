@@ -47,8 +47,19 @@ export default function Explore() {
 
   return (
     <Screen edges={["top"]}>
-      <View style={{ paddingHorizontal: 16, height: 52, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: t.line }}>
-        <Text accessibilityRole="header" style={{ color: t.ink, fontSize: 19, fontWeight: font.heavy }}>Explore</Text>
+      <View style={{ paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: t.line }}>
+        <View style={{ height: 52, justifyContent: "center" }}>
+          <Text accessibilityRole="header" style={{ color: t.ink, fontSize: 19, fontWeight: font.heavy }}>Explore</Text>
+        </View>
+        <Pressable
+          accessibilityRole="search"
+          accessibilityLabel="Search UG"
+          onPress={() => router.push("/search")}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: t.surface, opacity: pressed ? 0.7 : 1 })}
+        >
+          <Icon name="search" size={16} color={t.muted} />
+          <Text style={{ color: t.muted, fontSize: 16 }}>Search UG</Text>
+        </Pressable>
       </View>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32 }}

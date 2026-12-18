@@ -6,6 +6,8 @@ const schema = z.object({
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   OTP_SECRET: z.string().min(32, "OTP_SECRET must be at least 32 characters"),
   SMTP_URL: z.string().default("smtp://localhost:1125"),
+  /** Folder for uploaded photos (development). */
+  MEDIA_DIR: z.string().min(1).default("./var/media"),
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
 });
 

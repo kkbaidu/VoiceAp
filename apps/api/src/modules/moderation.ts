@@ -6,6 +6,7 @@ import type { Sql } from "../db/client.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
+import { mediaJson, signTargetPhotos } from "../lib/media.js";
 import { notifyModeration } from "../lib/notify.js";
 import { audit, requireUnderReportLimit } from "../lib/safety.js";
 import { parse } from "../lib/validate.js";
@@ -33,7 +34,7 @@ const targetJson = (sql: Sql) => sql`
     'type', mc.target_type,
     'user', json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url),
     'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
-              'id', p.id, 'body', p.body, 'createdAt', p.created_at, 'state',
+              'id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'createdAt', p.created_at, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END)`;
 
 const caseColumns = (sql: Sql) => sql`
@@ -50,6 +51,8 @@ const caseFrom = (sql: Sql) => sql`
 
 export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
+  /** Photos on hidden voices only load through signed links. */
+  const withSignedPhotos = <T extends object>(row: T) => signTargetPhotos(ctx.config.JWT_SECRET, row, ctx.now());
 
   // ── Reporting (any member) ────────────────────────────────────────────────
   app.post("/reports", async (req, reply) => {
@@ -111,7 +114,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       WHERE mc.community_id = ${community.id} AND mc.status = ${status}
       ${status === "open" ? sql`ORDER BY mc.severity DESC, mc.opened_at ASC` : sql`ORDER BY mc.resolved_at DESC`}
       LIMIT 100`;
-    return { data: rows };
+    return { data: rows.map((r) => withSignedPhotos(r)) };
   });
 
   async function loadCaseForModerator(userId: string, caseId: string) {
@@ -156,7 +159,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
         (SELECT json_agg(json_build_object('position', position, 'title', title) ORDER BY position)
            FROM community_rules WHERE community_id = mc.community_id) AS rules
       ${caseFrom(sql)} WHERE mc.id = ${id}`;
-    return { data: detail };
+    return { data: withSignedPhotos(detail!) };
   });
 
   /**

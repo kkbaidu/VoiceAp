@@ -57,16 +57,18 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.4 Posts
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }` |
+| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }`. **Built:** `{ body, media?: [{ id, alt? }], replyToId?, quoteOfId? }` (not both). Up to 4 photos; `body` may be empty if there are photos. A quote must be of a voice in the same community. @mentions of community members are recorded (up to 10) and notified; the person replied to or quoted isn't notified twice |
 | GET | `/posts/{id}` | Single post (membership checked against the post's community) |
 | GET | `/posts/{id}/thread` | Ancestors + replies (paginated) |
-| DELETE | `/posts/{id}` | Delete own post |
+| DELETE | `/posts/{id}` | Delete own post. **Built:** also lowers the reply/quote/revoice count of the voice it pointed at |
 | POST / DELETE | `/posts/{id}/like` | Like / unlike |
-| POST / DELETE | `/posts/{id}/revoice` | Revoice / undo |
-| POST / DELETE | `/posts/{id}/bookmark` | Bookmark / remove |
-| GET | `/posts/{id}/likes` · `/posts/{id}/revoices` · `/posts/{id}/quotes` | Engagement lists |
+| POST / DELETE | `/posts/{id}/revoice` | Revoice / undo. Returns `{ revoiced, revoiceCount }`. **Built:** once per voice; a revoice is a `kind: revoice` row that feeds return with the original in `revoiceOf` |
+| POST / DELETE | `/posts/{id}/bookmark` | Bookmark / remove. Private, no notification, up to 1,000. **Built** |
+| GET | `/posts/{id}/likes` · `/posts/{id}/revoices` · `/posts/{id}/quotes` | Engagement lists. **Built:** `/quotes` only |
 | POST | `/posts/{id}/poll/vote` | `{ option_id }` |
-| GET | `/me/bookmarks` | My bookmarks |
+| GET | `/me/bookmarks` | My bookmarks, most recently saved first. **Built** |
+
+**Built post shape** adds `quoteOfId`, `revoiceOfId`, `revoiceCount`, `quoteCount`, `revoicedByViewer`, `bookmarkedByViewer`, `mentions` (handles that link), `media` (`[{ id, url, fullUrl, width, height, alt }]`), `quoted` (on quotes: the quoted voice, or `null` if deleted or hidden from you) and `revoiceOf` (on revoices). Feeds drop revoices of voices you can't or chose not to see (deleted, hidden, blocked, muted, muted words). Latest shows voices and quotes; Following and profiles also show replies and revoices.
 
 ### 2.5 Timelines
 | Method | Path | Description |
@@ -82,19 +84,23 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | GET | `/communities/{slug}/trends?space=` | Current trends plus a "Popular this week" fallback (see example below). **Built:** hashtags only, no `space` yet |
 | GET | `/communities/{slug}/hashtags/{tag}/posts` | Voices with a hashtag, newest first; case-insensitive; returns `hashtag: { tag, display }`. **Built** |
 | GET | `/communities/{slug}/trends/{term}/posts` | Posts for a phrase trend (Top / Latest). Later, with phrase trends |
-| GET | `/communities/{slug}/search?q=&type=posts\|users\|hashtags` | Search within community |
+| GET | `/communities/{slug}/search?q=&type=posts\|users\|hashtags` | Search within community, 2–80 characters. **Built:** `posts` are paged, newest first, and every word must match (word starts count); `users` and `hashtags` return one ranked list with no cursor. Members only; emails are never searched or returned |
 
 ### 2.7 Media
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/media/uploads` | `{ kind, content_type, size }` → `{ media_id, upload_url, fields }` (presigned) |
-| POST | `/media/{id}/complete` | Tell the server the upload finished → processing starts |
-| PATCH | `/media/{id}` | Set alt text |
+| POST | `/media?purpose=post\|avatar\|banner` | **Built.** Body is the raw JPEG, PNG or WebP (max 10 MB). Returns `{ id, width, height }`. Verified members only, 60 an hour. Each upload can be used once; unused ones are deleted after a day |
+| GET | `/media/{key}/{feed\|full\|avatar\|banner}` | **Built.** The image as WebP, no sign-in needed (the random key protects it). 404 unless it's on a visible voice or is someone's current avatar or banner. Moderators get links with a `token` that work for one hour on hidden voices |
+| POST | `/media/uploads` | `{ kind, content_type, size }` → `{ media_id, upload_url, fields }` (presigned). Planned with cloud storage |
+| POST | `/media/{id}/complete` | Tell the server the upload finished → processing starts. Planned with cloud storage |
+| PATCH | `/media/{id}` | Set alt text. Not needed yet: alt text is sent with the voice |
+
+Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are relative to the API host for now; clients must also accept absolute ones. `PATCH /me/profile` takes `avatarMediaId` and `bannerMediaId` (an upload id, or `null` to remove).
 
 ### 2.8 Notifications
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow, read, createdAt, actor, post }`. **Built:** ungrouped, no `filter` yet; hides voices that were deleted or hidden |
+| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal, read, createdAt, actor, post }`. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
 | POST | `/notifications/read` | Mark read: `{ upToId? }`, all if omitted → 204. **Built** |
 | GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s until push exists) |
 | POST / DELETE | `/me/devices` | Register / remove push token |

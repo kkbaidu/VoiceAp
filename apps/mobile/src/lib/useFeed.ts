@@ -47,19 +47,54 @@ export function useFeed(path: string | null) {
     }
   }, [path, cursor]);
 
-  const replace = useCallback((post: Post) => setPosts((list) => list.map((p) => (p.id === post.id ? post : p))), []);
+  const update = useCallback<Update>((id, fn) => setPosts((list) => list.map((p) => applyUpdate(p, id, fn))), []);
 
-  return { posts, setPosts, state, error, meta, refresh: () => load("refreshing"), reload: () => load("loading"), loadMore, replace };
+  return { posts, setPosts, state, error, meta, refresh: () => load("refreshing"), reload: () => load("loading"), loadMore, update };
+}
+
+/** Change one voice in place: `fn` gets the current version, so quick taps don't undo each other. */
+export type Update = (id: string, fn: (p: Post) => Post) => void;
+
+/** Apply an update to a list item: the voice itself, the original inside a revoice, or a quoted voice. */
+export function applyUpdate(p: Post, id: string, fn: (p: Post) => Post): Post {
+  if (p.id === id) return fn(p);
+  if (p.revoiceOf?.id === id) return { ...p, revoiceOf: fn(p.revoiceOf) };
+  if (p.revoiceOf?.quoted?.id === id) return { ...p, revoiceOf: { ...p.revoiceOf, quoted: fn(p.revoiceOf.quoted) } };
+  if (p.quoted?.id === id) return { ...p, quoted: fn(p.quoted) };
+  return p;
 }
 
 /** Like or unlike, updating the screen first and undoing it if the request fails. */
-export async function likeOptimistically(post: Post, replace: (p: Post) => void) {
-  const next = { ...post, likedByViewer: !post.likedByViewer, likeCount: post.likeCount + (post.likedByViewer ? -1 : 1) };
-  replace(next);
+export async function likeOptimistically(post: Post, update: Update) {
+  const on = !post.likedByViewer;
+  update(post.id, (p) => ({ ...p, likedByViewer: on, likeCount: p.likeCount + (on ? 1 : -1) }));
   try {
-    const res = await api<{ data: { likeCount: number } }>(next.likedByViewer ? "POST" : "DELETE", `/posts/${post.id}/like`);
-    replace({ ...next, likeCount: res.data.likeCount });
+    const res = await api<{ data: { likeCount: number } }>(on ? "POST" : "DELETE", `/posts/${post.id}/like`);
+    update(post.id, (p) => ({ ...p, likeCount: res.data.likeCount }));
   } catch {
-    replace(post);
+    update(post.id, (p) => ({ ...p, likedByViewer: !on, likeCount: p.likeCount + (on ? -1 : 1) }));
+  }
+}
+
+/** Revoice or undo, the same way. */
+export async function revoiceOptimistically(post: Post, update: Update) {
+  const on = !post.revoicedByViewer;
+  update(post.id, (p) => ({ ...p, revoicedByViewer: on, revoiceCount: p.revoiceCount + (on ? 1 : -1) }));
+  try {
+    const res = await api<{ data: { revoiceCount: number } }>(on ? "POST" : "DELETE", `/posts/${post.id}/revoice`);
+    update(post.id, (p) => ({ ...p, revoiceCount: res.data.revoiceCount }));
+  } catch {
+    update(post.id, (p) => ({ ...p, revoicedByViewer: !on, revoiceCount: p.revoiceCount + (on ? -1 : 1) }));
+  }
+}
+
+/** Bookmark or remove. Private, so there's no count. */
+export async function bookmarkOptimistically(post: Post, update: Update) {
+  const on = !post.bookmarkedByViewer;
+  update(post.id, (p) => ({ ...p, bookmarkedByViewer: on }));
+  try {
+    await api(on ? "POST" : "DELETE", `/posts/${post.id}/bookmark`);
+  } catch {
+    update(post.id, (p) => ({ ...p, bookmarkedByViewer: !on }));
   }
 }

@@ -2,13 +2,14 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { api, ApiError } from "../../lib/api";
-import { likeOptimistically, useFeed } from "../../lib/useFeed";
+import { applyUpdate, bookmarkOptimistically, likeOptimistically, useFeed, type Update } from "../../lib/useFeed";
 import type { Post } from "../../lib/types";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { FeedList } from "../../components/FeedList";
 import { PostRow } from "../../components/PostRow";
 import { PostMenu } from "../../components/PostMenu";
+import { RevoiceSheet } from "../../components/RevoiceSheet";
 import { BackButton, Screen } from "../../components/ui";
 
 interface ThreadRes { data: { post: Post; replies: { data: Post[]; nextCursor: string | null } } }
@@ -32,10 +33,28 @@ function Thread() {
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [revoiceOpen, setRevoiceOpen] = useState(false);
+  const update: Update = (pid, fn) => setPost((p) => (p ? applyUpdate(p, pid, fn) : p));
 
   const header = post ? (
     <View>
-      <PostRow post={post} focused onLike={(p) => likeOptimistically(p, setPost as (p: Post) => void)} onMore={() => setMenuOpen(true)} />
+      <PostRow
+        post={post}
+        focused
+        onLike={(p) => likeOptimistically(p, update)}
+        onRevoice={() => setRevoiceOpen(true)}
+        onBookmark={(p) => bookmarkOptimistically(p, update)}
+        onMore={() => setMenuOpen(true)}
+      />
+      <RevoiceSheet post={revoiceOpen ? post : null} onClose={() => setRevoiceOpen(false)} update={update} />
+      {post.quoteCount > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push(`/post/quotes/${post.id}`)}
+          style={{ paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.line }}>
+          <Text style={{ color: t.ink, fontSize: 15 }}>
+            <Text style={{ fontWeight: font.heavy }}>{post.quoteCount}</Text> <Text style={{ color: t.muted }}>{post.quoteCount === 1 ? "Quote" : "Quotes"}</Text>
+          </Text>
+        </Pressable>
+      ) : null}
       <PostMenu
         post={menuOpen ? post : null}
         onClose={() => setMenuOpen(false)}

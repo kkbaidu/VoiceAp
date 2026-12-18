@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import type { Config } from "./config.js";
 import type { Sql } from "./db/client.js";
 import type { Mailer } from "./lib/mailer.js";
+import type { Storage } from "./lib/storage.js";
 import { ApiError } from "./lib/errors.js";
 import { verifyAccessToken } from "./lib/tokens.js";
 import { authRoutes } from "./modules/auth.js";
@@ -13,11 +14,14 @@ import { notificationRoutes } from "./modules/notifications.js";
 import { safetyRoutes } from "./modules/safety.js";
 import { moderationRoutes } from "./modules/moderation.js";
 import { appealRoutes } from "./modules/appeals.js";
+import { searchRoutes } from "./modules/search.js";
+import { mediaRoutes } from "./modules/media.js";
 
 export interface Deps {
   config: Config;
   sql: Sql;
   mailer: Mailer;
+  storage: Storage;
   /** Overridable clock for tests. */
   now?: () => Date;
 }
@@ -91,6 +95,8 @@ export function buildApp(deps: Deps): FastifyInstance {
     safetyRoutes(v1, ctx);
     moderationRoutes(v1, ctx);
     appealRoutes(v1, ctx);
+    searchRoutes(v1, ctx);
+    mediaRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

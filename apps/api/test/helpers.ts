@@ -5,6 +5,7 @@ import { createSql, type Sql } from "../src/db/client.js";
 import { migrate } from "../src/db/migrate.js";
 import { seed } from "../src/db/seed.js";
 import { memoryMailer } from "../src/lib/mailer.js";
+import { memoryStorage } from "../src/lib/storage.js";
 import type { Config } from "../src/config.js";
 
 const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgres://voiceap:voiceap@localhost:5544/voiceap_test";
@@ -15,6 +16,7 @@ export const config: Config = {
   JWT_SECRET: "test-jwt-secret-that-is-at-least-32-characters",
   OTP_SECRET: "test-otp-secret-that-is-at-least-32-characters",
   SMTP_URL: "smtp://unused",
+  MEDIA_DIR: "unused",
   MAIL_FROM: "VoiceAp <verify@voiceap.app>",
 };
 
@@ -22,6 +24,7 @@ export interface TestEnv {
   app: FastifyInstance;
   sql: Sql;
   mailer: ReturnType<typeof memoryMailer>;
+  storage: ReturnType<typeof memoryStorage>;
   clock: { now: Date };
 }
 
@@ -36,8 +39,9 @@ export function setupTestEnv(): TestEnv {
     await env.sql`TRUNCATE users, communities, verification_requests, notifications RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
+    env.storage = memoryStorage();
     env.clock = { now: new Date() };
-    env.app = buildApp({ config, sql: env.sql, mailer: env.mailer, now: () => env.clock.now });
+    env.app = buildApp({ config, sql: env.sql, mailer: env.mailer, storage: env.storage, now: () => env.clock.now });
     await env.app.ready();
   });
   afterAll(async () => {

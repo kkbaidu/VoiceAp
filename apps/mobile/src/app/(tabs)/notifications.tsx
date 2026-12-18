@@ -13,15 +13,22 @@ type Notification = {
   id: string;
   read: boolean;
   createdAt: string;
-  post: { id: string; body: string; replyToId: string | null } | null;
+  post: { id: string; body: string; mediaCount: number; replyToId: string | null } | null;
 } & (
-  | { type: "like" | "reply" | "follow"; actor: { id: string; handle: string; displayName: string }; moderation: null }
+  | { type: SocialType; actor: { id: string; handle: string; displayName: string; avatarUrl: string | null }; moderation: null }
   | { type: "moderation" | "appeal"; actor: null; moderation: Decision }
 );
 
-type SocialType = "like" | "reply" | "follow";
-const VERB: Record<SocialType, string> = { like: "liked your voice", reply: "replied to your voice", follow: "followed you" };
-const ICON: Record<SocialType, IconName> = { like: "heartFill", reply: "reply", follow: "follow" };
+type SocialType = "like" | "reply" | "follow" | "revoice" | "quote" | "mention";
+const VERB: Record<SocialType, string> = {
+  like: "liked your voice", reply: "replied to your voice", follow: "followed you",
+  revoice: "revoiced your voice", quote: "quoted your voice", mention: "mentioned you",
+};
+const ICON: Record<SocialType, IconName> = { like: "heartFill", reply: "reply", follow: "follow", revoice: "revoice", quote: "quote", mention: "mention" };
+type Filter = "all" | "mentions";
+
+/** What a notice says about a voice: its text, or that it was photos only. */
+const postText = (p: { body: string; mediaCount: number }) => p.body || (p.mediaCount === 1 ? "Photo" : "Photos");
 
 export default function Notifications() {
   const t = useTheme();
@@ -30,17 +37,18 @@ export default function Notifications() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (f: Filter = filter) => {
     setError(null);
     try {
-      const r = await api<{ data: Notification[]; nextCursor: string | null }>("GET", "/notifications");
+      const r = await api<{ data: Notification[]; nextCursor: string | null }>("GET", `/notifications?filter=${f}`);
       setItems(r.data);
       setCursor(r.nextCursor);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't load notifications.");
     }
-  }, []);
+  }, [filter]);
 
   // Opening the tab loads the list (showing which are new), then marks them read and clears the badge.
   useFocusEffect(useCallback(() => {
@@ -50,7 +58,7 @@ export default function Notifications() {
 
   async function loadMore() {
     if (!cursor) return;
-    const r = await api<{ data: Notification[]; nextCursor: string | null }>("GET", `/notifications?cursor=${cursor}`).catch(() => null);
+    const r = await api<{ data: Notification[]; nextCursor: string | null }>("GET", `/notifications?filter=${filter}&cursor=${cursor}`).catch(() => null);
     if (r) { setItems((p) => [...(p ?? []), ...r.data]); setCursor(r.nextCursor); }
   }
 
@@ -65,6 +73,18 @@ export default function Notifications() {
       <View style={{ paddingHorizontal: 16, height: 52, justifyContent: "center", borderBottomWidth: 1, borderBottomColor: t.line }}>
         <Text accessibilityRole="header" style={{ color: t.ink, fontSize: 19, fontWeight: font.heavy }}>Notifications</Text>
       </View>
+      <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderBottomColor: t.line }}>
+        {(["all", "mentions"] as const).map((f) => {
+          const on = f === filter;
+          return (
+            <Pressable key={f} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { setFilter(f); setItems(null); load(f); }}
+              style={{ flex: 1, alignItems: "center", paddingVertical: 14 }}>
+              <Text style={{ color: on ? t.ink : t.muted, fontSize: 15, fontWeight: on ? font.heavy : font.semibold }}>{f === "all" ? "All" : "Mentions"}</Text>
+              {on ? <View style={{ position: "absolute", bottom: 0, width: 56, height: 4, borderRadius: 2, backgroundColor: t.primary }} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
       <FlatList
         data={items ?? []}
         keyExtractor={(n) => n.id}
@@ -73,14 +93,14 @@ export default function Notifications() {
         ListEmptyComponent={
           items === null && !error ? <ActivityIndicator style={{ marginTop: 40 }} color={t.primary} />
           : error ? <View style={{ padding: 24, gap: 12 }}><Text style={{ color: t.muted, textAlign: "center" }}>{error}</Text><Button title="Try again" variant="outline" onPress={load} /></View>
-          : <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22, textAlign: "center", padding: 32 }}>When people like, reply to or follow you, you'll see it here.</Text>
+          : <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22, textAlign: "center", padding: 32 }}>{filter === "mentions" ? "When people @mention, reply to or quote you, you'll see it here." : "When people like, reply to, revoice or follow you, you'll see it here."}</Text>
         }
         renderItem={({ item: n }) => !n.actor ? (
           <ModerationNotice n={n} />
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${n.read ? "" : "New. "}${n.actor.displayName} ${VERB[n.type]}${n.post ? `: ${n.post.body}` : ""}. ${timeAgo(n.createdAt)} ago`}
+            accessibilityLabel={`${n.read ? "" : "New. "}${n.actor.displayName} ${VERB[n.type]}${n.post ? `: ${postText(n.post)}` : ""}. ${timeAgo(n.createdAt)} ago`}
             onPress={() => open(n)}
             style={({ pressed }) => ({
               flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line,
@@ -88,14 +108,14 @@ export default function Notifications() {
             })}
           >
             <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}>
-              <Icon name={ICON[n.type]} size={24} color={n.type === "like" ? t.like : n.type === "follow" ? t.gold : t.primary} />
+              <Icon name={ICON[n.type]} size={24} color={n.type === "like" ? t.like : n.type === "follow" ? t.gold : n.type === "revoice" ? t.revoice : t.primary} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-              <Avatar name={n.actor.displayName} seed={n.actor.id} size={32} />
+              <Avatar name={n.actor.displayName} seed={n.actor.id} url={n.actor.avatarUrl} size={32} />
               <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>
                 <Text style={{ fontWeight: font.heavy }}>{n.actor.displayName}</Text> {VERB[n.type]} · <Text style={{ color: t.muted }}>{timeAgo(n.createdAt)}</Text>
               </Text>
-              {n.post ? <Text numberOfLines={2} style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{n.post.body}</Text> : null}
+              {n.post ? <Text numberOfLines={2} style={{ color: t.muted, fontSize: 15, lineHeight: 21 }}>{postText(n.post)}</Text> : null}
             </View>
           </Pressable>
         )}
@@ -123,11 +143,11 @@ function ModerationNotice({ n }: { n: Extract<Notification, { actor: null }> }) 
         <Icon name="shield" size={24} color={isResult && ap?.status === "overturned" ? t.primary : t.danger} />
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-        <View accessible accessibilityLabel={`${n.read ? "" : "New. "}${isResult ? "Appeal result" : "Notice"} from UG moderators. ${text}${message ? ` Message: ${message}` : ""}${n.post ? ` Your voice: ${n.post.body}` : ""}`} style={{ gap: 6 }}>
+        <View accessible accessibilityLabel={`${n.read ? "" : "New. "}${isResult ? "Appeal result" : "Notice"} from UG moderators. ${text}${message ? ` Message: ${message}` : ""}${n.post ? ` Your voice: ${postText(n.post)}` : ""}`} style={{ gap: 6 }}>
           <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>UG moderators · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
           <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{text}</Text>
           {message ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, fontStyle: "italic" }}>"{message}"</Text> : null}
-          {n.post ? <Text numberOfLines={3} style={{ color: t.muted, fontSize: 14, lineHeight: 20, borderLeftWidth: 3, borderLeftColor: t.line, paddingLeft: 10 }}>{n.post.body}</Text> : null}
+          {n.post ? <Text numberOfLines={3} style={{ color: t.muted, fontSize: 14, lineHeight: 20, borderLeftWidth: 3, borderLeftColor: t.line, paddingLeft: 10 }}>{postText(n.post)}</Text> : null}
         </View>
         {appealStatus ? <Text style={{ color: t.muted, fontSize: 14, lineHeight: 20 }}>{appealStatus}</Text> : null}
         {!isResult && m.canAppeal ? (

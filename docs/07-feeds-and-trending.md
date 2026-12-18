@@ -112,4 +112,5 @@ The same pipeline keyed by `{community}:{space}` gives *"Trending in Volta Hall"
 ## 3. Search (MVP)
 - PostgreSQL full-text search (`tsvector` + GIN index) on post bodies within the community; trigram index on handles and display names.
 - Recent-first with a light engagement boost.
+- **As built (migration 006):** voices are newest first, with no engagement boost yet. Feeds' block, mute and muted-word filters apply. People match on handle or name, with close spellings allowed from 4 characters (trigram word similarity 0.5). Hashtags need at least one visible voice. Stemming is English only: words in Twi, Ga and other languages match as typed.
 - Move to Meilisearch when search quality or speed becomes a complaint.

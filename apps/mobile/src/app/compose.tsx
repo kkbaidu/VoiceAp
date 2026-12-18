@@ -1,28 +1,57 @@
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Image } from "expo-image";
 import { router, useLocalSearchParams } from "expo-router";
-import { POST_MAX_LENGTH } from "@voiceap/shared";
+import { ALT_MAX_LENGTH, MAX_POST_PHOTOS, POST_MAX_LENGTH } from "@voiceap/shared";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { pickPhotos, uploadPhoto, type LocalPhoto } from "../lib/media";
 import { font, useTheme } from "../lib/theme";
 import { MembersOnly } from "../components/Guard";
 import { Avatar, ErrorBox, Screen } from "../components/ui";
+import { Icon } from "../components/Icon";
+import { QuotedCard } from "../components/PostRow";
+import type { Post } from "../lib/types";
+
+/** A chosen photo. `id` is set once uploaded, so trying again after an error doesn't upload it twice. */
+interface Draft extends LocalPhoto { alt: string; id?: string }
 
 function Compose() {
   const t = useTheme();
   const { me } = useAuth();
-  const { replyTo, replyHandle } = useLocalSearchParams<{ replyTo?: string; replyHandle?: string }>();
+  const { replyTo, replyHandle, quoteOf } = useLocalSearchParams<{ replyTo?: string; replyHandle?: string; quoteOf?: string }>();
+  const [quoted, setQuoted] = useState<Post | null | undefined>(undefined);
+  useEffect(() => {
+    if (quoteOf) api<{ data: Post }>("GET", `/posts/${quoteOf}`).then((r) => setQuoted(r.data)).catch(() => setQuoted(null));
+  }, [quoteOf]);
   const [body, setBody] = useState("");
+  const [photos, setPhotos] = useState<Draft[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const left = POST_MAX_LENGTH - body.length;
-  const canPost = body.trim().length > 0 && left >= 0 && !busy;
+  const canPost = (body.trim().length > 0 || photos.length > 0) && left >= 0 && !busy;
+
+  async function addPhotos() {
+    try {
+      const picked = await pickPhotos({ limit: MAX_POST_PHOTOS - photos.length });
+      setPhotos((ps) => [...ps, ...picked.map((p) => ({ ...p, alt: "" }))].slice(0, MAX_POST_PHOTOS));
+    } catch {
+      setError("Couldn't open your photos. Try again.");
+    }
+  }
+  const patch = (uri: string, change: Partial<Draft>) => setPhotos((ps) => ps.map((p) => (p.uri === uri ? { ...p, ...change } : p)));
 
   async function post() {
     setBusy(true);
     setError(null);
     try {
-      await api("POST", "/communities/ug/posts", { body: body.trim(), ...(replyTo ? { replyToId: replyTo } : {}) });
+      const media: { id: string; alt?: string }[] = [];
+      for (const p of photos) {
+        const id = p.id ?? (await uploadPhoto(p, "post"));
+        patch(p.uri, { id });
+        media.push({ id, ...(p.alt.trim() ? { alt: p.alt.trim() } : {}) });
+      }
+      await api("POST", "/communities/ug/posts", { body: body.trim(), media, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
       router.back();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't post. Try again.");
@@ -50,23 +79,53 @@ function Compose() {
 
         {replyHandle ? <Text style={{ color: t.muted, fontSize: 14, paddingHorizontal: 16, marginBottom: 6 }}>Replying to <Text style={{ color: t.link }}>@{replyHandle}</Text></Text> : null}
 
-        <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, flex: 1 }}>
-          {me ? <Avatar name={me.displayName} seed={me.id} /> : null}
-          <TextInput
-            autoFocus
-            multiline
-            value={body}
-            onChangeText={setBody}
-            placeholder={replyTo ? "Post your reply" : "What's happening on campus?"}
-            placeholderTextColor={t.muted}
-            accessibilityLabel={replyTo ? "Your reply" : "Your voice"}
-            style={{ flex: 1, color: t.ink, fontSize: 19, lineHeight: 26, textAlignVertical: "top", paddingTop: 8 }}
-          />
-        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+          {me ? <Avatar name={me.displayName} seed={me.id} url={me.avatarUrl} /> : null}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <TextInput
+              autoFocus
+              multiline
+              value={body}
+              onChangeText={setBody}
+              placeholder={replyTo ? "Post your reply" : quoteOf ? "Add your take" : "What's happening on campus?"}
+              placeholderTextColor={t.muted}
+              accessibilityLabel={replyTo ? "Your reply" : quoteOf ? "Your quote" : "Your voice"}
+              style={{ minHeight: 96, color: t.ink, fontSize: 19, lineHeight: 26, textAlignVertical: "top", paddingTop: 8 }}
+            />
+            {photos.map((p, i) => (
+              <View key={p.uri} style={{ flexDirection: "row", gap: 10, marginTop: 10 }}>
+                <Image source={{ uri: p.uri }} contentFit="cover" accessibilityLabel={p.alt || `Photo ${i + 1}`} style={{ width: 84, height: 84, borderRadius: 12, backgroundColor: t.surface }} />
+                <TextInput
+                  multiline
+                  value={p.alt}
+                  onChangeText={(alt) => patch(p.uri, { alt })}
+                  maxLength={ALT_MAX_LENGTH}
+                  editable={!busy}
+                  placeholder="Describe this photo for people who can't see it (optional)"
+                  placeholderTextColor={t.muted}
+                  accessibilityLabel={`Description of photo ${i + 1}`}
+                  style={{ flex: 1, height: 84, color: t.ink, fontSize: 14, lineHeight: 19, textAlignVertical: "top", borderWidth: 1, borderColor: t.line, borderRadius: 12, paddingHorizontal: 10, paddingTop: 8 }}
+                />
+                <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} disabled={busy} hitSlop={8}
+                  onPress={() => setPhotos((ps) => ps.filter((x) => x.uri !== p.uri))} style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="close" size={16} color={t.muted} />
+                </Pressable>
+              </View>
+            ))}
+            {quoteOf && quoted !== undefined ? <QuotedCard quoted={quoted} /> : null}
+          </View>
+        </ScrollView>
         <View style={{ paddingHorizontal: 16 }}><ErrorBox message={error} /></View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderTopColor: t.line }}>
-          <Text style={{ color: t.muted, fontSize: 13 }}>Visible to verified UG members only</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 4, borderTopWidth: 1, borderTopColor: t.line }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Add photos" accessibilityState={{ disabled: busy || photos.length >= MAX_POST_PHOTOS }}
+              disabled={busy || photos.length >= MAX_POST_PHOTOS} onPress={addPhotos}
+              style={({ pressed }) => ({ width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center", opacity: busy || photos.length >= MAX_POST_PHOTOS ? 0.4 : pressed ? 0.6 : 1 })}>
+              <Icon name="photo" size={22} color={t.primary} />
+            </Pressable>
+            <Text style={{ color: t.muted, fontSize: 13 }}>Visible to verified UG members only</Text>
+          </View>
           <Text accessibilityLabel={`${left} characters left`} style={{ color: left < 0 ? t.danger : left <= 20 ? t.gold : t.muted, fontSize: 14, fontWeight: font.bold }}>{left}</Text>
         </View>
       </KeyboardAvoidingView>

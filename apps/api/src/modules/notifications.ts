@@ -24,12 +24,12 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
 
   app.get("/notifications", async (req) => {
     const userId = await ctx.requireUser(req);
-    const { cursor, limit } = parse(cursorSchema, req.query);
+    const { cursor, limit, filter } = parse(cursorSchema.extend({ filter: z.enum(["all", "mentions"]).default("all") }), req.query);
     const rows = await sql<{ id: string }[]>`
       SELECT n.id, n.type, n.read_at IS NOT NULL AS read, n.created_at AS "createdAt",
              CASE WHEN pr.user_id IS NULL THEN NULL
                   ELSE json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url) END AS actor,
-             CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', left(p.body, 140), 'replyToId', p.reply_to_id) END AS post,
+             CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', left(p.body, 140), 'mediaCount', p.media_count, 'replyToId', p.reply_to_id) END AS post,
              CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object(
                'actionId', a.id, 'action', a.action, 'message', a.user_message,
                'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
@@ -48,6 +48,7 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
       LEFT JOIN communities c ON c.id = n.community_id
       WHERE ${shown(userId)}
         AND (n.actor_id IS NULL OR EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active'))
+        ${filter === "mentions" ? sql`AND n.type IN ('mention','reply','quote')` : sql``}
         ${cursor ? sql`AND n.id < ${cursor}` : sql``}
       ORDER BY n.id DESC LIMIT ${limit + 1}`;
     return page(rows, limit);

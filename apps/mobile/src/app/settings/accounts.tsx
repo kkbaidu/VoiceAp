@@ -48,7 +48,7 @@ function Accounts() {
         }
         renderItem={({ item }) => (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.line }}>
-            <Avatar name={item.user.displayName} seed={item.user.id} size={40} />
+            <Avatar name={item.user.displayName} seed={item.user.id} url={item.user.avatarUrl} size={40} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>{item.user.displayName}</Text>
               <Text numberOfLines={1} style={{ color: t.muted, fontSize: 14 }}>

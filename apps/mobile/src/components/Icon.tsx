@@ -27,6 +27,14 @@ const ICONS = {
   close: { ios: "xmark", android: "close" },
   text: { ios: "textformat", android: "text_fields" },
   signout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
+  revoice: { ios: "arrow.2.squarepath", android: "repeat" },
+  quote: { ios: "quote.bubble", android: "format_quote" },
+  bookmark: { ios: "bookmark", android: "bookmark_border" },
+  bookmarkFill: { ios: "bookmark.fill", android: "bookmark" },
+  photo: { ios: "photo.on.rectangle", android: "add_photo_alternate" },
+  camera: { ios: "camera.fill", android: "photo_camera" },
+  search: { ios: "magnifyingglass", android: "search" },
+  mention: { ios: "at", android: "alternate_email" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

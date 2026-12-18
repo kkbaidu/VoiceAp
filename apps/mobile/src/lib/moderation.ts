@@ -1,9 +1,10 @@
 import { REPORT_REASONS, type ModAction } from "@voiceap/shared";
+import type { PostMedia } from "./types";
 
 export interface CaseTarget {
   type: "post" | "user";
   user: { id: string; handle: string; displayName: string; avatarUrl: string | null };
-  post: { id: string; body: string; createdAt: string; state: "visible" | "limited" | "hidden" | "removed" | "deleted" } | null;
+  post: { id: string; body: string; media: PostMedia[]; createdAt: string; state: "visible" | "limited" | "hidden" | "removed" | "deleted" } | null;
 }
 
 export interface CaseSummary {
@@ -99,6 +100,6 @@ export interface AppealSummary {
   note: string | null;
   appellant: { id: string; handle: string; displayName: string };
   decision: { id: string; action: ModAction; note: string | null; userMessage: string | null; createdAt: string; rule: { position: number; title: string } | null; byYou: boolean };
-  target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; state: string } | null };
+  target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; media: PostMedia[]; state: string } | null };
   canDecide: boolean;
 }

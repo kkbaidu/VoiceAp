@@ -4,8 +4,10 @@ import {
   type TextInputProps, type ViewStyle,
 } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import { Image } from "expo-image";
 import { router } from "expo-router";
 import type { Affiliation } from "@voiceap/shared";
+import { assetUrl } from "../lib/media";
 import { font, useTheme } from "../lib/theme";
 
 export function Screen({ children, edges = ["top", "bottom"], style }: { children: ReactNode; edges?: Edge[]; style?: ViewStyle }) {
@@ -118,7 +120,11 @@ const AVATAR_COLORS = [
   ["#B79A64", "#0F1419"], ["#2F4A75", "#FFFFFF"], ["#3D6B5A", "#FFFFFF"], ["#7A4E8C", "#FFFFFF"], ["#A0522D", "#FFFFFF"],
 ] as const;
 
-export function Avatar({ name, seed, size = 42 }: { name: string; seed: string; size?: number }) {
+/** Someone's photo, or their initials on a colour picked from their id. */
+export function Avatar({ name, seed, url, size = 42 }: { name: string; seed: string; url?: string | null; size?: number }) {
+  if (url) {
+    return <Image accessibilityElementsHidden source={{ uri: assetUrl(url) }} contentFit="cover" recyclingKey={url} style={{ width: size, height: size, borderRadius: size / 2 }} />;
+  }
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
   let h = 0;
   for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;

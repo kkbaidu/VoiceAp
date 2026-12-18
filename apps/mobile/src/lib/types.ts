@@ -8,19 +8,46 @@ export interface Author {
   affiliation: Affiliation | null;
 }
 
+export interface PostMedia {
+  id: string;
+  /** Small version for feeds. Pass through assetUrl() before showing. */
+  url: string;
+  fullUrl: string;
+  width: number;
+  height: number;
+  alt: string | null;
+}
+
 export interface Post {
   id: string;
-  kind: "original" | "reply";
+  /** A revoice has an empty body and carries the original in `revoiceOf`. */
+  kind: "original" | "reply" | "quote" | "revoice";
   body: string;
   replyToId: string | null;
   rootId: string | null;
+  quoteOfId: string | null;
+  revoiceOfId: string | null;
   likeCount: number;
   replyCount: number;
+  revoiceCount: number;
+  quoteCount: number;
   createdAt: string;
   communitySlug: string;
   author: Author;
   likedByViewer: boolean;
+  revoicedByViewer: boolean;
+  bookmarkedByViewer: boolean;
+  /** Handles (lower-case) that were @mentioned and are members: only these become links. */
+  mentions: string[];
+  media: PostMedia[];
+  /** On quotes: the quoted voice, or null if it was deleted or you can't see it. */
+  quoted?: Post | null;
+  /** On revoices: the original voice. */
+  revoiceOf?: Post;
 }
+
+/** What a feed row shows: the original for a revoice, otherwise the voice itself. */
+export const shownPost = (p: Post): Post => (p.kind === "revoice" && p.revoiceOf ? p.revoiceOf : p);
 
 export interface Page<T> {
   data: T[];
@@ -34,6 +61,7 @@ export interface Me {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   programme: string | null;
   hall: string | null;
   year: number | null;
@@ -58,6 +86,7 @@ export interface Profile {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  bannerUrl: string | null;
   programme: string | null;
   hall: string | null;
   year: number | null;

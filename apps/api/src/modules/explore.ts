@@ -5,7 +5,7 @@ import type { Sql } from "../db/client.js";
 import { notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { requireMember } from "../lib/membership.js";
-import { cursorSchema, page, selectPosts, visible } from "./posts.js";
+import { cursorSchema, feedPage, selectPosts, visible } from "./posts.js";
 import { feedFilters, notBlocked } from "../lib/safety.js";
 
 /**
@@ -108,12 +108,12 @@ export function exploreRoutes(app: FastifyInstance, ctx: Ctx) {
     const [h] = await sql<{ id: string; display: string }[]>`
       SELECT id, COALESCE(display, tag::text) AS display FROM hashtags WHERE community_id = ${community.id} AND tag = ${tag}`;
     if (!h) return { data: [], nextCursor: null, hashtag: { tag: tag.toLowerCase(), display: tag } };
-    const rows = await sql<{ id: string }[]>`
+    const rows = await sql<Parameters<typeof feedPage>[3]>`
       ${selectPosts(sql, userId)}
       JOIN post_hashtags ph ON ph.post_id = p.id AND ph.hashtag_id = ${h.id}
       WHERE ${visible(sql)} AND ${feedFilters(sql, userId, ctx.now())} ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
-    return { ...page(rows, limit), hashtag: { tag: tag.toLowerCase(), display: h.display } };
+    return { ...(await feedPage(sql, userId, ctx.now(), rows, limit)), hashtag: { tag: tag.toLowerCase(), display: h.display } };
   });
 
   // A person's voices in one community (the Profile "Voices" list). Viewer must be a member.
@@ -123,11 +123,12 @@ export function exploreRoutes(app: FastifyInstance, ctx: Ctx) {
     const community = await requireMember(sql, userId, req.params.slug, ctx.now());
     const [author] = await sql<{ user_id: string }[]>`SELECT user_id FROM profiles WHERE handle = ${req.params.handle}`;
     if (!author) throw notFound("That person");
-    const rows = await sql<{ id: string }[]>`
+    // Their voices, replies, quotes and revoices (a revoice shows the original, if you can see it).
+    const rows = await sql<Parameters<typeof feedPage>[3]>`
       ${selectPosts(sql, userId)}
       WHERE p.author_id = ${author.user_id} AND p.community_id = ${community.id} AND ${visible(sql)} AND ${notBlocked(sql, userId)}
         ${cursor ? sql`AND p.id < ${cursor}` : sql``}
       ORDER BY p.id DESC LIMIT ${limit + 1}`;
-    return page(rows, limit);
+    return feedPage(sql, userId, ctx.now(), rows, limit);
   });
 }

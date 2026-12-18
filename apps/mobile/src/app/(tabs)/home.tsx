@@ -30,7 +30,7 @@ function Home() {
     <Screen edges={["top"]}>
       <View style={{ paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 52 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.navigate("/me")}>
-          {me ? <Avatar name={me.displayName} seed={me.id} size={36} /> : null}
+          {me ? <Avatar name={me.displayName} seed={me.id} url={me.avatarUrl} size={36} /> : null}
         </Pressable>
         <Text accessibilityRole="header" style={{ color: t.ink, fontSize: 19, fontWeight: font.heavy }}>
           VoiceAp <Text style={{ color: t.gold }}>UG</Text>

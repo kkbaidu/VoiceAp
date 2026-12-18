@@ -14,3 +14,9 @@ Images are the bulk of bandwidth. Students pay for mobile data. Routing uploads 
 ## Consequences
 - Positive: cheap bandwidth, fast loads, API servers stay light, privacy protected by metadata stripping.
 - Negative: media status lifecycle (uploading → processing → ready/blocked) adds client complexity.
+
+## As built (December 2026)
+For the MVP, uploads go **through the API**, which processes them at once and keeps them on local disk behind a small `Storage` interface (`apps/api/src/lib/storage.ts`). Before launch:
+- Add an R2/S3 version of `Storage`, then presigned direct uploads and a worker.
+- Keep the rule that photos on removed voices stop loading: purge them from the CDN, or keep its cache time short.
+- Add safety scanning, including matching against known child abuse images (docs/08). **Nothing scans photos yet.**

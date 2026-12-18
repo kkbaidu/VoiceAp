@@ -49,15 +49,45 @@ export const confirmVerificationSchema = z.object({
   code: z.string().trim().regex(new RegExp(`^\\d{${OTP_LENGTH}}$`), `Enter the ${OTP_LENGTH}-digit code`),
 });
 
-export const createPostSchema = z.object({
-  body: z.string().trim().min(1, "Write something first").max(POST_MAX_LENGTH, `Voices can be at most ${POST_MAX_LENGTH} characters`),
-  replyToId: z.uuid().optional(),
-});
+// ── Photos ──────────────────────────────────────────────────────────────────
+export const MAX_POST_PHOTOS = 4;
+export const ALT_MAX_LENGTH = 420;
+/** Largest upload the API accepts. Apps shrink photos first, so this is rarely reached. */
+export const MEDIA_MAX_BYTES = 10 * 1024 * 1024;
+export const mediaPurposeSchema = z.enum(["post", "avatar", "banner"]);
+export type MediaPurpose = z.infer<typeof mediaPurposeSchema>;
+
+export const createPostSchema = z
+  .object({
+    /** May be empty when there are photos. */
+    body: z.string().trim().max(POST_MAX_LENGTH, `Voices can be at most ${POST_MAX_LENGTH} characters`).default(""),
+    media: z
+      .array(z.object({
+        id: z.uuid(),
+        alt: z.string().trim().max(ALT_MAX_LENGTH, `Descriptions can be at most ${ALT_MAX_LENGTH} characters`).optional(),
+      }))
+      .max(MAX_POST_PHOTOS, `You can add up to ${MAX_POST_PHOTOS} photos`)
+      .default([]),
+    replyToId: z.uuid().optional(),
+    /** Quote revoice: the voice shown inside this one. */
+    quoteOfId: z.uuid().optional(),
+  })
+  .refine((v) => v.body.length > 0 || v.media.length > 0, { message: "Write something first", path: ["body"] })
+  .refine((v) => new Set(v.media.map((m) => m.id)).size === v.media.length, { message: "Each photo can be added once", path: ["media"] })
+  .refine((v) => !(v.replyToId && v.quoteOfId), { message: "A voice can be a reply or a quote, not both", path: ["quoteOfId"] });
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 
 export const paginationSchema = z.object({
   cursor: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+/** Shortest search worth running. */
+export const SEARCH_MIN_LENGTH = 2;
+
+export const searchSchema = z.object({
+  q: z.string().trim().min(SEARCH_MIN_LENGTH, `Type at least ${SEARCH_MIN_LENGTH} characters`).max(80, "Searches can be at most 80 characters"),
+  type: z.enum(["posts", "users", "hashtags"]).default("posts"),
 });
 
 export type Affiliation = "student" | "staff" | "alumni" | "guest";
@@ -101,6 +131,47 @@ export function extractHashtagsWithDisplay(text: string): { tag: string; display
     if (!seen.has(tag)) seen.set(tag, display);
   }
   return [...seen].map(([tag, display]) => ({ tag, display }));
+}
+
+/** People you can @mention in one voice; more are ignored (stops notification spam). */
+export const MAX_MENTIONS = 10;
+const MENTION_RE = /(?:^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{3,20})(?![A-Za-z0-9_])/g;
+
+/** @handles in a voice, lower-cased, without '@', first MAX_MENTIONS only. Emails like a@b.com don't count. */
+export function extractMentions(text: string): string[] {
+  const seen = new Set<string>();
+  for (const m of text.matchAll(MENTION_RE)) {
+    seen.add(m[1]!.toLowerCase());
+    if (seen.size === MAX_MENTIONS) break;
+  }
+  return [...seen];
+}
+
+/**
+ * Split text into plain, hashtag and @mention parts, so apps can make them tappable.
+ * e.g. "Hi @ama_k #UG" -> [{ text: "Hi " }, { text: "@ama_k", mention: "ama_k" }, { text: " " }, { text: "#UG", tag: "ug" }]
+ */
+export function splitEntities(text: string): { text: string; tag?: string; mention?: string }[] {
+  const hits: { start: number; end: number; tag?: string; mention?: string }[] = [];
+  for (const m of text.matchAll(HASHTAG_RE)) {
+    const start = m.index! + m[0].length - m[1]!.length - 1;
+    hits.push({ start, end: start + m[1]!.length + 1, tag: m[1]!.toLowerCase() });
+  }
+  for (const m of text.matchAll(MENTION_RE)) {
+    const start = m.index! + m[0].length - m[1]!.length - 1;
+    hits.push({ start, end: start + m[1]!.length + 1, mention: m[1]!.toLowerCase() });
+  }
+  hits.sort((a, b) => a.start - b.start);
+  const parts: { text: string; tag?: string; mention?: string }[] = [];
+  let last = 0;
+  for (const h of hits) {
+    if (h.start < last) continue;
+    if (h.start > last) parts.push({ text: text.slice(last, h.start) });
+    parts.push({ text: text.slice(h.start, h.end), ...(h.tag ? { tag: h.tag } : { mention: h.mention }) });
+    last = h.end;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
 }
 
 /**
@@ -206,6 +277,9 @@ export const updateProfileSchema = z.object({
   bio: z.string().trim().max(BIO_MAX_LENGTH, `Bios can be at most ${BIO_MAX_LENGTH} characters`).optional(),
   programme: optionalText(60, "Programme"),
   hall: optionalText(40, "Hall"),
+  /** An uploaded photo's id, or null to go back to initials / the plain banner. */
+  avatarMediaId: z.uuid().nullable().optional(),
+  bannerMediaId: z.uuid().nullable().optional(),
   year: z.number().int().min(1, "Choose a year from 1 to 8").max(8, "Choose a year from 1 to 8").nullable().optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

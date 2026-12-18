@@ -8,6 +8,7 @@ import { ACTION_LABEL, priority, reasonLabel, type CaseDetail } from "../../lib/
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
+import { Photos } from "../../components/Photos";
 import { Avatar, BackButton, Button, ErrorBox, Field, Loading, Note, Screen } from "../../components/ui";
 
 const CHOICE_LABEL: Record<ModAction, string> = {
@@ -90,7 +91,7 @@ function CaseScreen() {
             {pr.label.toUpperCase()} · {c.reportCount} {c.reportCount === 1 ? "REPORT" : "REPORTS"} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <Avatar name={c.target.user.displayName} seed={c.target.user.id} size={40} />
+            <Avatar name={c.target.user.displayName} seed={c.target.user.id} url={c.target.user.avatarUrl} size={40} />
             <View>
               <Text style={{ color: t.ink, fontSize: 16, fontWeight: font.heavy }}>{c.target.user.displayName}</Text>
               <Text style={{ color: t.muted, fontSize: 14 }}>@{c.target.user.handle}</Text>
@@ -98,7 +99,8 @@ function CaseScreen() {
           </View>
           {c.target.post ? (
             <View style={{ borderWidth: 1, borderColor: t.line, borderRadius: 12, padding: 12, gap: 6 }}>
-              <Text style={{ color: t.ink, fontSize: 16, lineHeight: 23 }}>{c.target.post.body}</Text>
+              {c.target.post.body ? <Text style={{ color: t.ink, fontSize: 16, lineHeight: 23 }}>{c.target.post.body}</Text> : null}
+              <Photos media={c.target.post.media} />
               <Text style={{ color: t.muted, fontSize: 13 }}>
                 Posted {timeAgo(c.target.post.createdAt)} ago · {c.target.post.state === "hidden" ? "Hidden until reviewed" : c.target.post.state === "visible" ? "Visible to members" : `Voice ${c.target.post.state}`}
               </Text>

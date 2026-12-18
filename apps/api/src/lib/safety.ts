@@ -44,6 +44,7 @@ export const LIMITS = {
   postsPerDay: 300,
   followsPerHour: 50,
   reportsPerHour: 20,
+  uploadsPerHour: 60,
 } as const;
 
 const HOUR = 3_600_000;
@@ -95,6 +96,12 @@ export async function requireUnderReportLimit(sql: Sql, userId: string, now: Dat
   const [r] = await sql<{ n: number }[]>`
     SELECT count(*)::int AS n FROM reports WHERE reporter_id = ${userId} AND created_at > ${new Date(now.getTime() - HOUR)}`;
   if (r!.n >= LIMITS.reportsPerHour) throw limited("You've sent a lot of reports in the last hour. Try again later.");
+}
+
+export async function requireUnderUploadLimit(sql: Sql, userId: string, now: Date) {
+  const [r] = await sql<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM media WHERE uploader_id = ${userId} AND created_at > ${new Date(now.getTime() - HOUR)}`;
+  if (r!.n >= LIMITS.uploadsPerHour) throw limited(`You can add up to ${LIMITS.uploadsPerHour} photos an hour. Try again later.`);
 }
 
 /** Append-only record of moderator and admin actions. */

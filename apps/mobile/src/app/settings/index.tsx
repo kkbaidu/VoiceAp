@@ -18,6 +18,8 @@ function Settings() {
             <ListRow icon="shield" label="Moderation queue" detail="Reports from UG members" onPress={() => router.push("/mod")} />
           </>
         ) : null}
+        <SectionTitle>Your voices</SectionTitle>
+        <ListRow icon="bookmark" label="Bookmarks" detail="Voices you saved. Only you can see them" onPress={() => router.push("/bookmarks")} />
         <SectionTitle>Privacy and safety</SectionTitle>
         <ListRow icon="text" label="Muted words" detail="Hide voices with these words from your feeds" onPress={() => router.push("/settings/muted-words")} />
         <ListRow icon="mute" label="Muted accounts" onPress={() => router.push({ pathname: "/settings/accounts", params: { kind: "muted" } })} />

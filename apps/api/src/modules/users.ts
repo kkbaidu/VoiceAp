@@ -4,6 +4,7 @@ import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { updateProfileSchema } from "@voiceap/shared";
+import { claimMedia, mediaUrl, removeFiles } from "../lib/media.js";
 import { notify, unnotify } from "../lib/notify.js";
 import { isBlockedEitherWay, requireUnderFollowLimit } from "../lib/safety.js";
 
@@ -12,7 +13,7 @@ const idParams = z.object({ id: z.uuid("Not a valid id") });
 export function userRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
   const profileColumns = sql`
-    p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl",
+    p.handle, p.display_name AS "displayName", p.bio, p.avatar_url AS "avatarUrl", p.banner_url AS "bannerUrl",
     p.programme, p.hall, p.year,
     p.follower_count AS "followerCount", p.following_count AS "followingCount"`;
 
@@ -34,7 +35,22 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
     if (input.programme !== undefined) set.programme = input.programme;
     if (input.hall !== undefined) set.hall = input.hall;
     if (input.year !== undefined) set.year = input.year;
-    if (Object.keys(set).length) await sql`UPDATE profiles SET ${sql(set)} WHERE user_id = ${userId}`;
+    const replaced = await sql.begin(async (tx) => {
+      const [old] = await tx<{ avatar: string | null; banner: string | null }[]>`
+        SELECT avatar_media_id AS avatar, banner_media_id AS banner FROM profiles WHERE user_id = ${userId} FOR UPDATE`;
+      const gone: string[] = [];
+      for (const [purpose, mediaId] of [["avatar", input.avatarMediaId], ["banner", input.bannerMediaId]] as const) {
+        if (mediaId === undefined) continue;
+        const m = mediaId ? await claimMedia(tx, { id: mediaId, userId, purpose, now: ctx.now() }) : null;
+        set[`${purpose}_media_id`] = m?.id ?? null;
+        set[`${purpose}_url`] = m ? mediaUrl(m.key, purpose) : null;
+        if (old![purpose]) gone.push(old![purpose]!);
+      }
+      if (Object.keys(set).length) await tx`UPDATE profiles SET ${tx(set)} WHERE user_id = ${userId}`;
+      return gone.length ? tx<{ key: string; purpose: "avatar" | "banner" }[]>`DELETE FROM media WHERE id IN ${tx(gone)} RETURNING key, purpose` : [];
+    });
+    // The old photo is gone for good once the new one is saved.
+    await removeFiles(ctx.storage, [...replaced]).catch((e) => req.log.error(e, "couldn't delete a replaced photo"));
     const [me] = await sql`
       SELECT u.id, u.login_email AS email, ${profileColumns}
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;

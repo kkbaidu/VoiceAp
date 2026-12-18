@@ -1,0 +1,105 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import sharp from "sharp";
+import type { MediaPurpose } from "@voiceap/shared";
+import type { Queryable, Sql } from "../db/client.js";
+import { ApiError } from "./errors.js";
+import type { Storage } from "./storage.js";
+
+/** Small photos for feeds (students pay for data); the bigger one loads when opened. */
+export const VARIANTS: Record<MediaPurpose, readonly string[]> = { post: ["feed", "full"], avatar: ["avatar"], banner: ["banner"] };
+const MAX_PIXELS = 50_000_000;
+const UNUSED_HOURS = 24;
+
+const invalid = (message: string) => new ApiError(422, "validation_failed", message);
+
+/**
+ * Re-encode an upload. The real type comes from the bytes, not from what the client claims.
+ * Writing new files drops all metadata, including the GPS position phones put in photos (docs/10).
+ */
+export async function processImage(input: Buffer, purpose: MediaPurpose) {
+  const open = () => sharp(input, { limitInputPixels: MAX_PIXELS }).autoOrient();
+  try {
+    const { format } = await sharp(input, { limitInputPixels: MAX_PIXELS }).metadata();
+    if (!["jpeg", "png", "webp"].includes(format ?? "")) throw invalid("Use a JPEG, PNG or WebP photo.");
+    if (purpose === "post") {
+      const full = await open().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer({ resolveWithObject: true });
+      const feed = await open().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+      return { width: full.info.width, height: full.info.height, files: { feed, full: full.data } as Record<string, Buffer> };
+    }
+    const [width, height] = purpose === "avatar" ? [400, 400] : [1500, 500];
+    const data = await open().resize({ width, height, fit: "cover" }).webp({ quality: 80 }).toBuffer();
+    return { width, height, files: { [purpose]: data } as Record<string, Buffer> };
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw invalid("We couldn't read that photo. Try another one.");
+  }
+}
+
+/** 192 random bits: knowing one photo's link tells you nothing about another's. */
+export const newMediaKey = () => randomBytes(24).toString("base64url");
+export const filePath = (key: string, variant: string) => `${key}/${variant}.webp`;
+/** Relative, so the same data works on localhost, a phone on the same Wi-Fi, and later a CDN. */
+export const mediaUrl = (key: string, variant: string) => `/v1/media/${key}/${variant}`;
+
+/** A voice's photos in order, for queries with `posts p`. */
+export const mediaJson = (sql: Sql) => sql`
+  COALESCE((SELECT json_agg(json_build_object(
+              'id', me.id, 'url', '/v1/media/' || me.key || '/feed', 'fullUrl', '/v1/media/' || me.key || '/full',
+              'width', me.width, 'height', me.height, 'alt', me.alt_text) ORDER BY pm.position)
+            FROM post_media pm JOIN media me ON me.id = pm.media_id WHERE pm.post_id = p.id), '[]'::json)`;
+
+/** Claim unused uploads of your own, so one photo can't be used twice or by someone else. */
+export async function claimMedia(tx: Queryable, a: { id: string; userId: string; purpose: MediaPurpose; alt?: string; now: Date }) {
+  const [m] = await tx<{ id: string; key: string }[]>`
+    UPDATE media SET attached_at = ${a.now}, alt_text = ${a.alt || null}
+    WHERE id = ${a.id} AND uploader_id = ${a.userId} AND purpose = ${a.purpose} AND attached_at IS NULL
+    RETURNING id, key`;
+  if (!m) throw invalid("One of your photos is no longer available. Add it again.");
+  return m;
+}
+
+export async function removeFiles(storage: Storage, rows: { key: string; purpose: MediaPurpose }[]) {
+  for (const r of rows) for (const v of VARIANTS[r.purpose]) await storage.remove(filePath(r.key, v));
+}
+
+/** Delete uploads nobody used within a day (someone closed Compose, for example). Returns how many. */
+export async function sweepUnusedMedia(sql: Sql, storage: Storage, now: Date): Promise<number> {
+  const rows = await sql<{ key: string; purpose: MediaPurpose }[]>`
+    DELETE FROM media WHERE attached_at IS NULL AND created_at < ${new Date(now.getTime() - UNUSED_HOURS * 3_600_000)}
+    RETURNING key, purpose`;
+  await removeFiles(storage, rows);
+  return rows.length;
+}
+
+// ── Links for moderators ────────────────────────────────────────────────────
+// Photos on hidden or removed voices stop loading for everyone. Moderators still have to see what
+// was reported, so they get links signed for an hour.
+const SIGNED_MS = 3_600_000;
+const signature = (secret: string, key: string, expires: number) =>
+  createHmac("sha256", secret).update(`media-view:${key}:${expires}`).digest("base64url");
+
+export function verifyMediaToken(secret: string, key: string, token: string, now: Date): boolean {
+  const [exp, sig] = token.split(".");
+  const expires = Number(exp);
+  if (!sig || !Number.isSafeInteger(expires) || expires < now.getTime()) return false;
+  const want = Buffer.from(signature(secret, key, expires));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+interface MediaItem { url: string; fullUrl: string }
+/** Sign the photos of the voice a case or appeal is about (`target.post.media`). */
+export function signTargetPhotos<T extends object>(secret: string, row: T, now: Date): T {
+  const post = (row as { target?: { post?: { media: MediaItem[] } | null } }).target?.post;
+  if (post) post.media = signForModerator(secret, post.media, now);
+  return row;
+}
+
+function signForModerator<T extends MediaItem>(secret: string, media: T[], now: Date): T[] {
+  const expires = now.getTime() + SIGNED_MS;
+  return media.map((m) => {
+    const key = m.url.split("/")[3]!;
+    const q = `?token=${expires}.${signature(secret, key, expires)}`;
+    return { ...m, url: m.url + q, fullUrl: m.fullUrl + q };
+  });
+}

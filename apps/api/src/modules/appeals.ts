@@ -8,6 +8,7 @@ import { newId } from "../lib/ids.js";
 import { getCommunity, type CommunityRow } from "../lib/membership.js";
 import { notifyAppeal } from "../lib/notify.js";
 import { audit } from "../lib/safety.js";
+import { mediaJson, signTargetPhotos } from "../lib/media.js";
 import { parse } from "../lib/validate.js";
 
 const idParams = z.object({ id: z.uuid("Not a valid id") });
@@ -32,7 +33,7 @@ const appealColumns = (sql: Sql, viewer: string) => sql`
     'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
     'byYou', a.moderator_id = ${viewer}) AS decision,
   json_build_object('caseId', mc.id, 'type', mc.target_type,
-    'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', p.body, 'state',
+    'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END) AS target,
   (a.moderator_id IS DISTINCT FROM ${viewer}) AS "canDecide"`;
 
@@ -79,7 +80,7 @@ export function appealRoutes(app: FastifyInstance, ctx: Ctx) {
         AND ${status === "open" ? sql`ap.status = 'open'` : sql`ap.status <> 'open'`}
       ${status === "open" ? sql`ORDER BY ap.created_at ASC` : sql`ORDER BY ap.decided_at DESC`}
       LIMIT 100`;
-    return { data: rows };
+    return { data: rows.map((r) => signTargetPhotos(ctx.config.JWT_SECRET, r, ctx.now())) };
   });
 
   async function loadForModerator(userId: string, id: string) {
@@ -95,7 +96,7 @@ export function appealRoutes(app: FastifyInstance, ctx: Ctx) {
     const { id } = parse(idParams, req.params);
     await loadForModerator(userId, id);
     const [row] = await sql`SELECT ${appealColumns(sql, userId)} ${appealFrom(sql)} WHERE ap.id = ${id}`;
-    return { data: row };
+    return { data: signTargetPhotos(ctx.config.JWT_SECRET, row!, ctx.now()) };
   });
 
   /**
