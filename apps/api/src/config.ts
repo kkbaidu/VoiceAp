@@ -5,6 +5,9 @@ const schema = z.object({
   PORT: z.coerce.number().int().default(3100),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must be at least 32 characters"),
   OTP_SECRET: z.string().min(32, "OTP_SECRET must be at least 32 characters"),
+  /** "smtp" delivers to SMTP_URL, a local test mailbox in development. "resend" emails real people. */
+  MAIL_PROVIDER: z.enum(["smtp", "resend"]).default("smtp"),
+  RESEND_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
   SMTP_URL: z.string().default("smtp://localhost:1125"),
   /** Folder for uploaded photos (development). */
   MEDIA_DIR: z.string().min(1).default("./var/media"),
@@ -20,8 +23,9 @@ const schema = z.object({
    * seems to come from the proxy and shares one sign-in limit; too wide, and callers can claim any address.
    */
   TRUSTED_PROXIES: z.string().optional().transform((v) => v?.trim() || undefined),
+  /** With Resend, the domain must be verified there. */
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
-});
+}).refine((c) => c.MAIL_PROVIDER !== "resend" || c.RESEND_API_KEY, { path: ["RESEND_API_KEY"], message: "needed when MAIL_PROVIDER is resend" });
 
 export type Config = z.infer<typeof schema>;
 

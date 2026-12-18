@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { loginSchema, webCodeSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { ApiError } from "../lib/errors.js";
+import { mailCode } from "../lib/mailer.js";
 import { findAccount } from "../lib/sign-in.js";
 import { parse } from "../lib/validate.js";
 import { WEB_HEADER, endWebSession, findWebSession, setCookie, startWebSession, webToken } from "../lib/web-session.js";
@@ -86,21 +87,15 @@ export function moderateWeb(app: FastifyInstance, ctx: Ctx) {
     if (!sendTo) throw new ApiError(403, "forbidden", "Verify your community email in the app first. We send a code there to sign you in.");
 
     const { id, ticket, code, expiresAt } = await newSignInCode(codes(), account.id);
-    try {
-      await ctx.mailer.send({
-        to: sendTo,
-        subject: `${code} is your VoiceAp moderator code`,
-        text: [
-          `Your code to sign in to the VoiceAp ${me.communities[0]!.shortName} moderator page is: ${code}`, "",
-          "It expires in 10 minutes. Don't share it with anyone: VoiceAp will never ask you for it.", "",
-          "If this wasn't you, someone knows your password. Choose a new one now: open the app's sign-in page and tap \"Forgot password?\".",
-        ].join("\n"),
-      });
-    } catch (e) {
-      req.log.error(e, "couldn't send a moderator code");
-      await cancelSignInCode(sql, id); // never arrived, so it doesn't count towards the limit
-      throw new ApiError(503, "internal_error", "We couldn't send your code. Try again in a minute.");
-    }
+    await mailCode(ctx.mailer, req.log, {
+      to: sendTo,
+      subject: `${code} is your VoiceAp moderator code`,
+      text: [
+        `Your code to sign in to the VoiceAp ${me.communities[0]!.shortName} moderator page is: ${code}`, "",
+        "It expires in 10 minutes. Don't share it with anyone: VoiceAp will never ask you for it.", "",
+        "If this wasn't you, someone knows your password. Choose a new one now: open the app's sign-in page and tap \"Forgot password?\".",
+      ].join("\n"),
+    }, () => cancelSignInCode(sql, id)); // never arrived, so it doesn't count towards the limit
     const [name, domain] = sendTo.split("@");
     return reply.status(202).send({ data: { ticket, sentTo: `${name![0]}•••@${domain}`, expiresAt } });
   });

@@ -63,6 +63,7 @@ Act 843 sets out data-protection principles (accountability, lawful processing, 
 | Data-subject rights | In-app correction, deletion and download (all built). The download leaves out who reported you, who moderated, other people's words and photos moderators took down; contact for requests. Say in the Privacy Policy that a ban outlives the account as a keyed hash of the UG email |
 | Cross-border transfer | If servers are outside Ghana, document the safeguards (provider DPAs, encryption) and disclose in the policy |
 | Push notifications | Text goes through Expo, Apple and Google (outside Ghana): name them in the Privacy Policy. People can leave voice text out of notifications; moderator notices never say what they are about; off by default on the server |
+| Email | Goes through Resend (outside Ghana), which keeps addresses and contents for 30 days: name it in the Privacy Policy |
 | Retention | See retention table in [04-data-model](04-data-model.md#7-data-retention) |
 | Children | Age gate; see [08-trust-safety](08-trust-safety.md) |
 

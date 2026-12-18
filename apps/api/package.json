@@ -10,6 +10,7 @@
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "mail:test": "tsx --env-file=.env src/mail-test.ts",
     "mod:role": "tsx --env-file=.env src/db/set-role.ts"
   },
   "devDependencies": {

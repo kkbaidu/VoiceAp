@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { confirmVerificationSchema, startVerificationSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
+import { mailCode } from "../lib/mailer.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { generateOtp, hashOtp, safeEqualHex } from "../lib/crypto.js";
@@ -75,7 +76,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
       INSERT INTO verification_requests (id, user_id, community_id, method, email, code_hash, expires_at, created_at)
       VALUES (${id}, ${userId}, ${community.id}, 'email_domain', ${email}, ${hashOtp(ctx.config.OTP_SECRET, id, code)}, ${expiresAt}, ${now})`;
 
-    await ctx.mailer.send({
+    await mailCode(ctx.mailer, req.log, {
       to: email,
       subject: `${code} is your VoiceAp ${community.short_name} code`,
       text: [
@@ -86,7 +87,7 @@ export function communityRoutes(app: FastifyInstance, ctx: Ctx) {
         "",
         "If you didn't request this, you can ignore this email.",
       ].join("\n"),
-    });
+    }, () => sql`DELETE FROM verification_requests WHERE id = ${id}`);
 
     return reply.status(202).send({ data: { verificationId: id, email, expiresAt } });
   });

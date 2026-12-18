@@ -16,6 +16,8 @@ export const config: Config = {
   PORT: 0,
   JWT_SECRET: "test-jwt-secret-that-is-at-least-32-characters",
   OTP_SECRET: "test-otp-secret-that-is-at-least-32-characters",
+  MAIL_PROVIDER: "smtp",
+  RESEND_API_KEY: undefined,
   SMTP_URL: "smtp://unused",
   MEDIA_DIR: "unused",
   PUSH_PROVIDER: "off",

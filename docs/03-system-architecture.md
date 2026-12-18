@@ -22,7 +22,7 @@ flowchart LR
       sys[VoiceAp system]
     end
 
-    email[[Email delivery service<br/>e.g. Amazon SES / Resend]]
+    email[[Email delivery service<br/>Resend]]
     push[[Push services<br/>FCM / APNs via Expo]]
     ugmail[[UG mail servers<br/>st.ug.edu.gh / ug.edu.gh]]
     stores[[App Store / Google Play]]
@@ -289,7 +289,7 @@ flowchart LR
 | Cache / queues | Redis + BullMQ | RabbitMQ, SQS |
 | Object storage | Cloudflare R2 | AWS S3, Backblaze B2 |
 | Search | Postgres full-text → Meilisearch | Elasticsearch/OpenSearch, Typesense |
-| Email | Amazon SES or Resend | Postmark, Mailgun |
+| Email | Resend ([ADR-0021](adr/0021-email-through-resend.md)) | Amazon SES, Postmark |
 | Push | Expo Notifications (FCM/APNs) | OneSignal |
 | Auth | Own implementation (sessions + JWT access tokens) or a library like Better Auth / Lucia-style | Firebase Auth, Supabase Auth, Clerk |
 | Monitoring | Sentry, PostHog, Better Stack | Datadog |
