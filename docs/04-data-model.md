@@ -259,6 +259,7 @@ erDiagram
 
 **Notes**
 - **As built (migration 007):** `media` has `purpose` (post, avatar, banner), a random `key` that names the files and links, and `attached_at` (null until used); no `status` or `blurhash` yet, because processing happens during the upload. `posts.media_count` lets a voice have no text if it has photos. Profiles point at their photos with `avatar_media_id` and `banner_media_id`.
+- **As built (migration 008):** `moderation_actions.removed_photos` records which profile photos a decision took down (`avatar`, `banner`); `moderation_action_media` links the decision to the photos while they are kept for appeal. An hourly job deletes them after that.
 - **As built (migration 005):** `revoice_of_id` cascades on delete; `quote_of_id` is set to null if the quoted voice is ever hard-deleted (normally voices are soft-deleted and the quote shows "unavailable"). Mentions are stored only for members of the voice's community.
 - A **revoice** is a row in `posts` with `kind='revoice'` and empty body, so it shows up in timelines naturally. `UNIQUE (author_id, revoice_of_id) WHERE kind='revoice'` stops double revoicing.
 - Counters (`like_count`, etc.) are **denormalised** for fast reads, updated in the same transaction or by a worker; a nightly job reconciles drift.

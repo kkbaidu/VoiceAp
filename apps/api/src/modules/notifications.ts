@@ -31,7 +31,8 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
                   ELSE json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url) END AS actor,
              CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', left(p.body, 140), 'mediaCount', p.media_count, 'replyToId', p.reply_to_id) END AS post,
              CASE WHEN a.id IS NULL THEN NULL ELSE json_build_object(
-               'actionId', a.id, 'action', a.action, 'message', a.user_message,
+               'actionId', a.id, 'action', a.action, 'message', a.user_message, 'removedPhotos', a.removed_photos,
+               'about', (SELECT mc.target_type FROM moderation_cases mc WHERE mc.id = a.case_id),
                'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
                'endsAt', (SELECT s.ends_at FROM sanctions s WHERE s.action_id = a.id AND s.kind = 'suspension' LIMIT 1),
                'appealUntil', a.created_at + make_interval(days => ${APPEAL_WINDOW_DAYS}),

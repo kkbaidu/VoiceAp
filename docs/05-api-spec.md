@@ -90,7 +90,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | Method | Path | Description |
 |--------|------|-------------|
 | POST | `/media?purpose=post\|avatar\|banner` | **Built.** Body is the raw JPEG, PNG or WebP (max 10 MB). Returns `{ id, width, height }`. Verified members only, 60 an hour. Each upload can be used once; unused ones are deleted after a day |
-| GET | `/media/{key}/{feed\|full\|avatar\|banner}` | **Built.** The image as WebP, no sign-in needed (the random key protects it). 404 unless it's on a visible voice or is someone's current avatar or banner. Moderators get links with a `token` that work for one hour on hidden voices |
+| GET | `/media/{key}/{feed\|full\|avatar\|banner}` | **Built.** The image as WebP, no sign-in needed (the random key protects it). 404 unless it's on a visible voice or is someone's current avatar or banner. Moderators get links with a `token` that work for one hour on hidden voices and removed profile photos |
 | POST | `/media/uploads` | `{ kind, content_type, size }` → `{ media_id, upload_url, fields }` (presigned). Planned with cloud storage |
 | POST | `/media/{id}/complete` | Tell the server the upload finished → processing starts. Planned with cloud storage |
 | PATCH | `/media/{id}` | Set alt text. Not needed yet: alt text is sent with the voice |
@@ -112,12 +112,12 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | POST | `/reports` | `{ targetType: post\|user, targetId, reason, details?, community? }`; reasons and severities in `REPORT_REASONS` (shared). Severity-5 reports hide the voice at once ([ADR-0015](adr/0015-auto-hide-on-severe-reports.md)). 20 per hour. **Built** | Any member |
 | GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. **Built** | Moderators |
 | GET | `/mod/cases/{id}` | Case detail: content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
-| POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168 }`. A rule is required except for `no_action`. The author gets a `moderation` notification. **Built** | Moderators |
+| POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168, removePhotos? }`. A rule is required except for `no_action`. On account cases `removePhotos` lists the ids from `target.photos` to take down; `remove` needs at least one. 422 if the person has changed the photo since. The author gets a `moderation` notification. **Built** | Moderators |
 | GET / POST | `/communities/{slug}/mod/members/{user}` | Member lookup, sanctions | Moderators |
-| POST | `/appeals` | `{ actionId, statement (10–1000) }`. Once per decision, within 30 days; banned people can still appeal. Moderation notices carry `actionId`, `canAppeal`, `appealUntil` and `appeal { status, message }`. **Built** | Affected user |
+| POST | `/appeals` | `{ actionId, statement (10–1000) }`. Once per decision, within 30 days; banned people can still appeal. Moderation notices carry `actionId`, `canAppeal`, `appealUntil`, `about` (post or user), `removedPhotos` and `appeal { status, message }`. **Built** | Affected user |
 | GET | `/communities/{slug}/mod/appeals?status=open\|decided` | Appeals, oldest first. Never lists your own. **Built** | Moderators |
 | GET | `/mod/appeals/{id}` | Appeal with the original decision and voice; `canDecide` is false for the moderator who decided. **Built** | Moderators |
-| POST | `/mod/appeals/{id}/decision` | `{ decision: upheld\|overturned, userMessage?, note? }`. Must be a different moderator. Overturning restores the voice and cancels the strike, suspension or ban (`sanctions.revoked_at`); the person gets an `appeal` notification. **Built** | Moderators |
+| POST | `/mod/appeals/{id}/decision` | `{ decision: upheld\|overturned, userMessage?, note? }`. Must be a different moderator. Overturning restores the voice or removed profile photos and cancels the strike, suspension or ban (`sanctions.revoked_at`); the person gets an `appeal` notification. **Built** | Moderators |
 | GET / PATCH | `/communities/{slug}/settings` | Verifiers, rules, theme | Community admins |
 
 ### 2.10 Account & privacy

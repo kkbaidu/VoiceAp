@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } fr
 import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { ACTION_LABEL, priority, reasonLabel, type AppealSummary, type CaseSummary } from "../../lib/moderation";
+import { ACTION_LABEL, actionLabel, priority, reasonLabel, type AppealSummary, type CaseSummary } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader } from "../../components/ListRow";
@@ -64,13 +64,13 @@ function Queue() {
           renderItem={({ item: a }) => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Appeal from @${a.appellant.handle} against: ${ACTION_LABEL[a.decision.action]}. ${a.decision.byYou ? "You made this decision. " : ""}${a.statement}`}
+              accessibilityLabel={`Appeal from @${a.appellant.handle} against: ${actionLabel(a.decision)}. ${a.decision.byYou ? "You made this decision. " : ""}${a.statement}`}
               onPress={() => router.push(`/mod/appeal/${a.id}`)}
               style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}
             >
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: t.surface }}>
-                  <Text style={{ color: t.muted, fontSize: 12, fontWeight: font.heavy }}>{ACTION_LABEL[a.decision.action]}{a.decision.rule ? ` · rule ${a.decision.rule.position}` : ""}</Text>
+                  <Text style={{ color: t.muted, fontSize: 12, fontWeight: font.heavy }}>{actionLabel(a.decision)}{a.decision.rule ? ` · rule ${a.decision.rule.position}` : ""}</Text>
                 </View>
                 {a.decision.byYou ? <Text style={{ color: t.muted, fontSize: 12 }}>Your decision</Text> : null}
                 <Text style={{ color: t.muted, fontSize: 13, marginLeft: "auto" }}>{timeAgo(a.createdAt)}</Text>

@@ -7,7 +7,8 @@ function Tabs() {
   const t = useTheme();
   const { count } = useUnread();
   return (
-    <NativeTabs tintColor={t.primary} badgeBackgroundColor={t.gold}>
+    // Our lists sit under a header, so iOS thinks nothing scrolls behind the bar and would leave it see-through.
+    <NativeTabs tintColor={t.primary} badgeBackgroundColor={t.gold} disableTransparentOnScrollEdge>
       <NativeTabs.Trigger name="home">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} md="home" />

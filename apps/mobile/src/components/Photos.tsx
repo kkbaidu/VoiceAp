@@ -8,7 +8,7 @@ import { useTheme } from "../lib/theme";
 import { Icon } from "./Icon";
 
 /** Moderators' signed links (with a token) show hidden photos, so those aren't kept on the phone. */
-const source = (url: string) => ({ source: { uri: assetUrl(url) }, cachePolicy: url.includes("?token=") ? ("none" as const) : ("disk" as const) });
+export const imageSource = (url: string) => ({ source: { uri: assetUrl(url) }, cachePolicy: url.includes("?token=") ? ("none" as const) : ("disk" as const) });
 
 const label = (m: PostMedia, i: number, n: number) => m.alt || (n > 1 ? `Photo ${i + 1} of ${n}, no description` : "Photo, no description");
 
@@ -26,7 +26,7 @@ export function Photos({ media, tappable = true }: { media: PostMedia[]; tappabl
     const m = media[i]!;
     const image = (
       <Image
-        {...source(m.url)}
+        {...imageSource(m.url)}
         contentFit="cover"
         transition={150}
         recyclingKey={m.id}
@@ -79,7 +79,7 @@ function Viewer({ media, start, onClose }: { media: PostMedia[]; start: number; 
           {media.map((m, i) => (
             <ScrollView key={m.id} style={{ width, height }} contentContainerStyle={{ width, height }} maximumZoomScale={4} centerContent showsVerticalScrollIndicator={false}>
               <Image
-                {...source(m.fullUrl)}
+                {...imageSource(m.fullUrl)}
                 placeholder={{ uri: assetUrl(m.url) }}
                 placeholderContentFit="contain"
                 contentFit="contain"

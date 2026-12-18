@@ -1,9 +1,17 @@
 import { REPORT_REASONS, type ModAction } from "@voiceap/shared";
 import type { PostMedia } from "./types";
 
+export type PhotoKind = "avatar" | "banner";
+export interface ProfilePhoto { id: string; purpose: PhotoKind; url: string }
+
+/** "profile photo", "banner" or "profile photo and banner". */
+export const photoNames = (kinds: PhotoKind[]) => kinds.map((k) => (k === "avatar" ? "profile photo" : "banner")).join(" and ");
+
 export interface CaseTarget {
   type: "post" | "user";
   user: { id: string; handle: string; displayName: string; avatarUrl: string | null };
+  /** Account cases: the photos on their profile now. */
+  photos: ProfilePhoto[];
   post: { id: string; body: string; media: PostMedia[]; createdAt: string; state: "visible" | "limited" | "hidden" | "removed" | "deleted" } | null;
 }
 
@@ -21,10 +29,10 @@ export interface CaseSummary {
 
 export interface CaseDetail extends CaseSummary {
   reports: { reason: string; details: string | null; createdAt: string }[];
-  actions: { action: ModAction; rule: number | null; note: string | null; userMessage: string | null; createdAt: string }[];
+  actions: { action: ModAction; rule: number | null; note: string | null; userMessage: string | null; createdAt: string; removedPhotos: PhotoKind[]; removedMedia: ProfilePhoto[] }[];
   history: {
     voices: number; memberSince: string | null; status: string | null; activeStrikes: number; suspendedUntil: string | null;
-    pastDecisions: { action: ModAction; rule: number | null; createdAt: string; overturned: boolean }[];
+    pastDecisions: { action: ModAction; rule: number | null; createdAt: string; removedPhotos: PhotoKind[]; overturned: boolean }[];
   };
   rules: { position: number; title: string }[];
 }
@@ -38,6 +46,13 @@ export const ACTION_LABEL: Record<ModAction, string> = {
   suspend: "Suspended",
   ban: "Banned",
 };
+
+/** "Warning · profile photo removed", for decisions about voices and accounts. */
+export function actionLabel(a: { action: ModAction; removedPhotos: PhotoKind[] }): string {
+  if (!a.removedPhotos.length) return ACTION_LABEL[a.action];
+  const photos = `${photoNames(a.removedPhotos)} removed`;
+  return a.action === "remove" ? photos[0]!.toUpperCase() + photos.slice(1) : `${ACTION_LABEL[a.action]} · ${photos}`;
+}
 
 /** Priority as docs/08 describes it. */
 export function priority(severity: number): { label: string; urgent: boolean } {
@@ -53,6 +68,9 @@ export interface Decision {
   actionId: string;
   action: Exclude<ModAction, "no_action">;
   message: string | null;
+  /** Whether the report was about one voice or the account. */
+  about: "post" | "user";
+  removedPhotos: PhotoKind[];
   rule: { position: number; title: string } | null;
   endsAt: string | null;
   appealUntil: string;
@@ -64,14 +82,15 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 /** What a moderation notice says: what happened, and which rule (docs/08 §1.2). */
-export function decisionText(m: Decision, aboutPost: boolean): string {
+export function decisionText(m: Decision): string {
   const rule = m.rule ? ` for breaking rule ${m.rule.position}, "${m.rule.title}"` : "";
-  const removed = aboutPost ? " Your voice was removed." : "";
+  const n = m.removedPhotos.length;
+  const removed = m.about === "post" ? " Your voice was removed." : n ? ` Your ${photoNames(m.removedPhotos)} ${n > 1 ? "were" : "was"} removed.` : "";
   switch (m.action) {
-    case "remove": return `A UG moderator removed your voice${rule}.`;
+    case "remove": return `A UG moderator removed your ${n ? photoNames(m.removedPhotos) : "voice"}${rule}.`;
     case "warn": return `You got a warning${rule}.${removed} Repeated breaks can lead to a suspension.`;
     case "suspend": return `You were suspended from posting, replying and liking${m.endsAt ? ` until ${when(m.endsAt)}` : ""}${rule}.${removed}`;
-    case "ban": return `You were banned from VoiceAp UG${rule}.`;
+    case "ban": return `You were banned from VoiceAp UG${rule}.${removed}`;
   }
 }
 
@@ -79,12 +98,15 @@ export function decisionText(m: Decision, aboutPost: boolean): string {
 export function appealResultText(m: Decision): string {
   if (m.appeal?.status !== "overturned") return "A different UG moderator reviewed your appeal and kept the decision.";
   const undone: Record<Decision["action"], string> = {
-    remove: "Your voice is back.",
-    warn: "The warning no longer counts against you, and your voice is back.",
+    remove: "",
+    warn: "The warning no longer counts against you.",
     suspend: "Your suspension is lifted.",
     ban: "Your ban is lifted. Welcome back.",
   };
-  return `Your appeal was accepted and the decision was overturned. ${undone[m.action]}`;
+  const n = m.removedPhotos.length;
+  const back = m.about === "post" ? "Your voice is back."
+    : n ? `Your ${photoNames(m.removedPhotos)} ${n > 1 ? "are" : "is"} back, unless you've added a new one since.` : "";
+  return ["Your appeal was accepted and the decision was overturned.", undone[m.action], back].filter(Boolean).join(" ");
 }
 
 export const dayMonth = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -99,7 +121,7 @@ export interface AppealSummary {
   userMessage: string | null;
   note: string | null;
   appellant: { id: string; handle: string; displayName: string };
-  decision: { id: string; action: ModAction; note: string | null; userMessage: string | null; createdAt: string; rule: { position: number; title: string } | null; byYou: boolean };
+  decision: { id: string; action: ModAction; note: string | null; userMessage: string | null; createdAt: string; rule: { position: number; title: string } | null; removedPhotos: PhotoKind[]; removedMedia: ProfilePhoto[]; byYou: boolean };
   target: { caseId: string; type: "post" | "user"; post: { id: string; body: string; media: PostMedia[]; state: string } | null };
   canDecide: boolean;
 }

@@ -3,19 +3,26 @@ import { Alert, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { api, ApiError } from "../../../lib/api";
 import { timeAgo } from "../../../lib/auth";
-import { ACTION_LABEL, type AppealSummary } from "../../../lib/moderation";
+import { actionLabel, photoNames, type AppealSummary } from "../../../lib/moderation";
 import { font, useTheme } from "../../../lib/theme";
 import { MembersOnly } from "../../../components/Guard";
 import { PageHeader, SectionTitle } from "../../../components/ListRow";
 import { Photos } from "../../../components/Photos";
+import { ProfilePhotos } from "../../../components/ProfilePhotos";
 import { Avatar, BackButton, Button, ErrorBox, Field, Loading, Note, Screen } from "../../../components/ui";
 
 const UNDO: Record<string, string> = {
-  remove: "The voice will be shown again.",
-  warn: "The strike is cancelled and the voice is shown again.",
-  suspend: "The suspension ends now and the voice is shown again.",
+  warn: "The strike is cancelled.",
+  suspend: "The suspension ends now.",
   ban: "Their membership is restored.",
 };
+/** What overturning does, in the order it matters. */
+function undoText(a: AppealSummary): string {
+  const { action, removedPhotos } = a.decision;
+  const shown = a.target.type === "post" ? "The voice is shown again."
+    : removedPhotos.length ? `Their ${photoNames(removedPhotos)} will be put back, unless they've added a new one.` : "";
+  return [UNDO[action], shown].filter(Boolean).join(" ");
+}
 
 /** Review an appeal: keep or overturn the decision. Only a moderator who didn't make it can decide (docs/08 §1.2). */
 function AppealScreen() {
@@ -40,7 +47,7 @@ function AppealScreen() {
   const d = a.decision;
   function decide(decision: "upheld" | "overturned") {
     const what = decision === "overturned"
-      ? `overturn this decision. ${UNDO[d.action] ?? ""}`
+      ? `overturn this decision. ${undoText(a!)}`
       : "keep this decision.";
     Alert.alert(decision === "overturned" ? "Overturn decision?" : "Keep decision?", `You're about to ${what} @${a!.appellant.handle} will be told the result.`, [
       { text: "Cancel", style: "cancel" },
@@ -78,7 +85,7 @@ function AppealScreen() {
         <SectionTitle>The decision</SectionTitle>
         <View style={{ paddingHorizontal: 16, gap: 8 }}>
           <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>
-            {ACTION_LABEL[d.action]}{d.rule ? ` · rule ${d.rule.position}, "${d.rule.title}"` : ""}
+            {actionLabel(d)}{d.rule ? ` · rule ${d.rule.position}, "${d.rule.title}"` : ""}
           </Text>
           <Text style={{ color: t.muted, fontSize: 14 }}>{d.byYou ? "By you" : "By another moderator"} · {timeAgo(d.createdAt)} ago</Text>
           {d.userMessage ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>Told them: <Text style={{ fontStyle: "italic" }}>"{d.userMessage}"</Text></Text> : null}
@@ -89,7 +96,12 @@ function AppealScreen() {
               <Photos media={a.target.post.media} />
               <Text style={{ color: t.muted, fontSize: 13 }}>Voice {a.target.post.state}</Text>
             </View>
-          ) : <Text style={{ color: t.muted, fontSize: 14 }}>The decision was about the account, not one voice.</Text>}
+          ) : (
+            <>
+              <Text style={{ color: t.muted, fontSize: 14 }}>The decision was about the account, not one voice.</Text>
+              {d.removedMedia.length ? <ProfilePhotos photos={d.removedMedia} /> : null}
+            </>
+          )}
           <Button compact variant="text" title="Open the original case" onPress={() => router.push(`/mod/${a.target.caseId}`)} />
         </View>
 

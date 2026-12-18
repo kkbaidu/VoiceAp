@@ -8,7 +8,7 @@ import { newId } from "../lib/ids.js";
 import { getCommunity, type CommunityRow } from "../lib/membership.js";
 import { notifyAppeal } from "../lib/notify.js";
 import { audit } from "../lib/safety.js";
-import { mediaJson, signTargetPhotos } from "../lib/media.js";
+import { mediaJson, mediaUrl, removedMediaJson, signMediaLinks } from "../lib/media.js";
 import { parse } from "../lib/validate.js";
 
 const idParams = z.object({ id: z.uuid("Not a valid id") });
@@ -31,6 +31,7 @@ const appealColumns = (sql: Sql, viewer: string) => sql`
   json_build_object(
     'id', a.id, 'action', a.action, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at,
     'rule', CASE WHEN r.id IS NULL THEN NULL ELSE json_build_object('position', r.position, 'title', r.title) END,
+    'removedPhotos', a.removed_photos, 'removedMedia', ${removedMediaJson(sql)},
     'byYou', a.moderator_id = ${viewer}) AS decision,
   json_build_object('caseId', mc.id, 'type', mc.target_type,
     'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object('id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'state',
@@ -80,7 +81,7 @@ export function appealRoutes(app: FastifyInstance, ctx: Ctx) {
         AND ${status === "open" ? sql`ap.status = 'open'` : sql`ap.status <> 'open'`}
       ${status === "open" ? sql`ORDER BY ap.created_at ASC` : sql`ORDER BY ap.decided_at DESC`}
       LIMIT 100`;
-    return { data: rows.map((r) => signTargetPhotos(ctx.config.JWT_SECRET, r, ctx.now())) };
+    return { data: rows.map((r) => signMediaLinks(ctx.config.JWT_SECRET, r, ctx.now())) };
   });
 
   async function loadForModerator(userId: string, id: string) {
@@ -96,12 +97,12 @@ export function appealRoutes(app: FastifyInstance, ctx: Ctx) {
     const { id } = parse(idParams, req.params);
     await loadForModerator(userId, id);
     const [row] = await sql`SELECT ${appealColumns(sql, userId)} ${appealFrom(sql)} WHERE ap.id = ${id}`;
-    return { data: signTargetPhotos(ctx.config.JWT_SECRET, row!, ctx.now()) };
+    return { data: signMediaLinks(ctx.config.JWT_SECRET, row!, ctx.now()) };
   });
 
   /**
    * Keep or overturn a decision. Must be a different moderator from the one who made it.
-   * Overturning restores a removed voice and cancels the strike, suspension or ban (the record stays).
+   * Overturning restores a removed voice or profile photo and cancels the strike, suspension or ban (the record stays).
    */
   app.post<{ Params: { id: string } }>("/mod/appeals/:id/decision", async (req, reply) => {
     const userId = await ctx.requireUser(req);
@@ -126,6 +127,14 @@ export function appealRoutes(app: FastifyInstance, ctx: Ctx) {
       if (input.decision === "overturned") {
         if (ap!.target_type === "post") {
           await tx`UPDATE posts SET moderation_state = 'visible' WHERE id = ${ap!.target_id} AND moderation_state = 'removed'`;
+        }
+        const photos = await tx<{ id: string; key: string; purpose: "avatar" | "banner" }[]>`
+          SELECT me.id, me.key, me.purpose FROM moderation_action_media am JOIN media me ON me.id = am.media_id WHERE am.action_id = ${ap!.action_id}`;
+        for (const m of photos) {
+          // Only if they haven't chosen a new one since.
+          await tx`
+            UPDATE profiles SET ${tx({ [`${m.purpose}_media_id`]: m.id, [`${m.purpose}_url`]: mediaUrl(m.key, m.purpose) })}
+            WHERE user_id = ${ap!.user_id} AND ${tx(`${m.purpose}_media_id`)} IS NULL`;
         }
         await tx`UPDATE sanctions SET revoked_at = ${now} WHERE action_id = ${ap!.action_id} AND revoked_at IS NULL`;
         if (ap!.action === "ban") {

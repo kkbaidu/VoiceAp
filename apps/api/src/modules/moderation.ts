@@ -2,11 +2,11 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { REPORT_REASONS, modActionSchema, reportSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
-import type { Sql } from "../db/client.js";
+import type { Queryable, Sql } from "../db/client.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
-import { mediaJson, signTargetPhotos } from "../lib/media.js";
+import { mediaJson, removedMediaJson, signMediaLinks } from "../lib/media.js";
 import { notifyModeration } from "../lib/notify.js";
 import { audit, requireUnderReportLimit } from "../lib/safety.js";
 import { parse } from "../lib/validate.js";
@@ -33,6 +33,9 @@ const targetJson = (sql: Sql) => sql`
   json_build_object(
     'type', mc.target_type,
     'user', json_build_object('id', pr.user_id, 'handle', pr.handle, 'displayName', pr.display_name, 'avatarUrl', pr.avatar_url),
+    -- On account cases: the photos on their profile now
+    'photos', COALESCE((SELECT json_agg(json_build_object('id', me.id, 'purpose', me.purpose, 'url', '/v1/media/' || me.key || '/' || me.purpose) ORDER BY me.purpose)
+                        FROM media me WHERE mc.target_type = 'user' AND me.id IN (pr.avatar_media_id, pr.banner_media_id)), '[]'::json),
     'post', CASE WHEN p.id IS NULL THEN NULL ELSE json_build_object(
               'id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'createdAt', p.created_at, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END)`;
@@ -49,10 +52,29 @@ const caseFrom = (sql: Sql) => sql`
   JOIN profiles pr ON pr.user_id = mc.target_user_id
   LEFT JOIN posts p ON mc.target_type = 'post' AND p.id = mc.target_id`;
 
+/**
+ * Take photos off a profile and keep them for a possible appeal. The moderator names the exact photos they
+ * saw, so one the person added since can't be removed by mistake.
+ */
+async function takeDownPhotos(tx: Queryable, a: { userId: string; actionId: string; mediaIds: string[] }) {
+  const ids = [...new Set(a.mediaIds)];
+  const [p] = await tx<{ avatar: string | null; banner: string | null }[]>`
+    SELECT avatar_media_id AS avatar, banner_media_id AS banner FROM profiles WHERE user_id = ${a.userId} FOR UPDATE`;
+  const removed = (["avatar", "banner"] as const).filter((slot) => p?.[slot] && ids.includes(p[slot]!));
+  if (removed.length !== ids.length) {
+    throw new ApiError(422, "validation_failed", "They've changed that photo since you opened this case. Open it again to see the new one.");
+  }
+  const clear = Object.fromEntries(removed.flatMap((slot) => [[`${slot}_media_id`, null], [`${slot}_url`, null]]));
+  await tx`UPDATE profiles SET ${tx(clear)} WHERE user_id = ${a.userId}`;
+  for (const id of ids) await tx`INSERT INTO moderation_action_media (action_id, media_id) VALUES (${a.actionId}, ${id})`;
+  await tx`UPDATE moderation_actions SET removed_photos = ${removed} WHERE id = ${a.actionId}`;
+  return removed;
+}
+
 export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
   const { sql } = ctx;
-  /** Photos on hidden voices only load through signed links. */
-  const withSignedPhotos = <T extends object>(row: T) => signTargetPhotos(ctx.config.JWT_SECRET, row, ctx.now());
+  /** Photos on hidden voices, and removed profile photos, only load through signed links. */
+  const withSignedPhotos = <T extends object>(row: T) => signMediaLinks(ctx.config.JWT_SECRET, row, ctx.now());
 
   // ── Reporting (any member) ────────────────────────────────────────────────
   app.post("/reports", async (req, reply) => {
@@ -138,7 +160,8 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       SELECT ${caseColumns(sql)},
         (SELECT COALESCE(json_agg(json_build_object('reason', r.reason, 'details', r.details, 'createdAt', r.created_at) ORDER BY r.created_at), '[]')
            FROM reports r WHERE r.case_id = mc.id) AS reports,
-        (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at) ORDER BY a.created_at), '[]')
+        (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at,
+                                                     'removedPhotos', a.removed_photos, 'removedMedia', ${removedMediaJson(sql)}) ORDER BY a.created_at), '[]')
            FROM moderation_actions a LEFT JOIN community_rules ru ON ru.id = a.rule_id WHERE a.case_id = mc.id) AS actions,
         json_build_object(
           'voices', (SELECT count(*)::int FROM posts WHERE author_id = mc.target_user_id AND community_id = mc.community_id AND deleted_at IS NULL),
@@ -148,7 +171,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
                               AND kind IN ('warning','suspension') AND revoked_at IS NULL AND starts_at > ${strikeSince}),
           'suspendedUntil', (SELECT max(ends_at) FROM sanctions WHERE user_id = mc.target_user_id AND community_id = mc.community_id
                               AND kind = 'suspension' AND revoked_at IS NULL AND ends_at > ${now}),
-          'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at,
+          'pastDecisions', (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'createdAt', a.created_at, 'removedPhotos', a.removed_photos,
                                                                          'overturned', ap.status = 'overturned') ORDER BY a.created_at DESC), '[]')
                               FROM moderation_actions a JOIN moderation_cases oc ON oc.id = a.case_id
                               LEFT JOIN community_rules ru ON ru.id = a.rule_id
@@ -163,7 +186,8 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
   });
 
   /**
-   * A decision on an open case (docs/08 §1.2). On a post case, warn/suspend/ban also remove the voice.
+   * A decision on an open case (docs/08 §1.2). On a post case, warn/suspend/ban also remove the voice;
+   * on an account case, any of them can take down the profile photo and banner.
    * The author is told which rule; the moderator stays anonymous; everything is audit-logged.
    */
   app.post<{ Params: { id: string } }>("/mod/cases/:id/actions", async (req, reply) => {
@@ -174,7 +198,13 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
     if (c.status !== "open") throw new ApiError(422, "validation_failed", "This case has already been resolved.");
     if (c.target_user_id === userId) throw new ApiError(403, "forbidden", "Another moderator must handle reports about you.");
     if (input.action === "remove" && c.target_type !== "post") {
-      throw new ApiError(422, "validation_failed", "Only voices can be removed. Choose warn, suspend or ban for a person.");
+      if (!input.removePhotos.length) throw new ApiError(422, "validation_failed", "Choose which photo to remove.");
+    }
+    if (input.removePhotos.length) {
+      if (c.target_type !== "user") throw new ApiError(422, "validation_failed", "Profile photos can only be removed on reports about an account.");
+      // Profiles are shared by all of someone's communities, so only act on people who belong to this one.
+      const [member] = await sql`SELECT 1 FROM memberships WHERE user_id = ${c.target_user_id} AND community_id = ${c.community_id}`;
+      if (!member) throw new ApiError(422, "validation_failed", `This person isn't a member of ${c.community.short_name}.`);
     }
     let ruleId: string | null = null;
     if (input.rule !== undefined) {
@@ -203,6 +233,9 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
         }
       }
 
+      const removed = input.removePhotos.length
+        ? await takeDownPhotos(tx, { userId: c.target_user_id, actionId, mediaIds: input.removePhotos }) : [];
+
       const sanction = { warn: "warning", suspend: "suspension", ban: "ban" }[input.action as "warn" | "suspend" | "ban"];
       if (sanction) {
         const endsAt = input.action === "suspend" ? new Date(now.getTime() + input.suspensionHours! * 3_600_000) : null;
@@ -223,7 +256,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       }
       await audit(tx, {
         actorId: userId, action: `case.${input.action}`, entityType: "moderation_case", entityId: id,
-        before: { postState: postBefore }, after: { actionId, rule: input.rule ?? null, suspensionHours: input.suspensionHours ?? null }, now,
+        before: { postState: postBefore }, after: { actionId, rule: input.rule ?? null, suspensionHours: input.suspensionHours ?? null, removedPhotos: removed }, now,
       });
     });
     return reply.status(201).send({ data: { id: actionId, action: input.action } });

@@ -129,7 +129,7 @@ function ModerationNotice({ n }: { n: Extract<Notification, { actor: null }> }) 
   const t = useTheme();
   const m = n.moderation;
   const isResult = n.type === "appeal";
-  const text = isResult ? appealResultText(m) : decisionText(m, !!n.post);
+  const text = isResult ? appealResultText(m) : decisionText(m);
   const message = isResult ? m.appeal?.message : m.message;
   const ap = m.appeal;
   const appealStatus = isResult ? null
@@ -155,7 +155,7 @@ function ModerationNotice({ n }: { n: Extract<Notification, { actor: null }> }) 
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Appeal this decision. You can appeal until ${dayMonth(m.appealUntil)}`}
-              onPress={() => router.push({ pathname: "/appeal", params: { actionId: m.actionId, summary: decisionText(m, !!n.post) } })}
+              onPress={() => router.push({ pathname: "/appeal", params: { actionId: m.actionId, summary: decisionText(m) } })}
               style={({ pressed }) => ({ paddingHorizontal: 14, minHeight: 34, justifyContent: "center", borderRadius: 17, borderWidth: 1, borderColor: t.inputBorder, backgroundColor: pressed ? t.surface : t.bg })}
             >
               <Text style={{ color: t.ink, fontSize: 14, fontWeight: font.heavy }}>Appeal</Text>

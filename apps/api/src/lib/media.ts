@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
-import type { MediaPurpose } from "@voiceap/shared";
+import { APPEAL_WINDOW_DAYS, type MediaPurpose } from "@voiceap/shared";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError } from "./errors.js";
 import type { Storage } from "./storage.js";
@@ -48,6 +48,11 @@ export const mediaJson = (sql: Sql) => sql`
               'width', me.width, 'height', me.height, 'alt', me.alt_text) ORDER BY pm.position)
             FROM post_media pm JOIN media me ON me.id = pm.media_id WHERE pm.post_id = p.id), '[]'::json)`;
 
+/** Photos a decision took off a profile, for queries with `moderation_actions a`. Empty once they're deleted for good. */
+export const removedMediaJson = (sql: Sql) => sql`
+  COALESCE((SELECT json_agg(json_build_object('id', me.id, 'purpose', me.purpose, 'url', '/v1/media/' || me.key || '/' || me.purpose) ORDER BY me.purpose)
+            FROM moderation_action_media am JOIN media me ON me.id = am.media_id WHERE am.action_id = a.id), '[]'::json)`;
+
 /** Claim unused uploads of your own, so one photo can't be used twice or by someone else. */
 export async function claimMedia(tx: Queryable, a: { id: string; userId: string; purpose: MediaPurpose; alt?: string; now: Date }) {
   const [m] = await tx<{ id: string; key: string }[]>`
@@ -71,6 +76,24 @@ export async function sweepUnusedMedia(sql: Sql, storage: Storage, now: Date): P
   return rows.length;
 }
 
+/**
+ * Delete photos moderators removed, once they can't come back: the appeal window has closed, no appeal
+ * is waiting, and the photo isn't in use again after an appeal.
+ */
+export async function sweepRemovedPhotos(sql: Sql, storage: Storage, now: Date): Promise<number> {
+  const rows = await sql<{ key: string; purpose: MediaPurpose }[]>`
+    DELETE FROM media me
+    WHERE EXISTS (SELECT 1 FROM moderation_action_media am WHERE am.media_id = me.id)
+      AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE me.id IN (pr.avatar_media_id, pr.banner_media_id))
+      AND NOT EXISTS (SELECT 1 FROM moderation_action_media am JOIN moderation_actions a ON a.id = am.action_id
+                      LEFT JOIN appeals ap ON ap.action_id = a.id
+                      WHERE am.media_id = me.id
+                        AND (ap.status = 'open' OR a.created_at > ${new Date(now.getTime() - APPEAL_WINDOW_DAYS * 86_400_000)}))
+    RETURNING key, purpose`;
+  await removeFiles(storage, rows);
+  return rows.length;
+}
+
 // ── Links for moderators ────────────────────────────────────────────────────
 // Photos on hidden or removed voices stop loading for everyone. Moderators still have to see what
 // was reported, so they get links signed for an hour.
@@ -87,19 +110,19 @@ export function verifyMediaToken(secret: string, key: string, token: string, now
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-interface MediaItem { url: string; fullUrl: string }
-/** Sign the photos of the voice a case or appeal is about (`target.post.media`). */
-export function signTargetPhotos<T extends object>(secret: string, row: T, now: Date): T {
-  const post = (row as { target?: { post?: { media: MediaItem[] } | null } }).target?.post;
-  if (post) post.media = signForModerator(secret, post.media, now);
-  return row;
-}
-
-function signForModerator<T extends MediaItem>(secret: string, media: T[], now: Date): T[] {
+/** Sign every image link (`url`, `fullUrl`) in a case or appeal. Avatars on people are public already. */
+export function signMediaLinks<T>(secret: string, value: T, now: Date): T {
   const expires = now.getTime() + SIGNED_MS;
-  return media.map((m) => {
-    const key = m.url.split("/")[3]!;
-    const q = `?token=${expires}.${signature(secret, key, expires)}`;
-    return { ...m, url: m.url + q, fullUrl: m.fullUrl + q };
-  });
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v === null || typeof v !== "object" || v instanceof Date) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => {
+      if ((k === "url" || k === "fullUrl") && typeof x === "string" && x.startsWith("/v1/media/")) {
+        const key = x.split("/")[3]!;
+        return [k, `${x}?token=${expires}.${signature(secret, key, expires)}`];
+      }
+      return [k, walk(x)];
+    }));
+  };
+  return walk(value) as T;
 }

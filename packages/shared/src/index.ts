@@ -237,6 +237,7 @@ export const SUSPENSION_HOURS = [24, 72, 168] as const;
 
 /**
  * A moderator's decision on a case. On a post case, warn/suspend/ban also remove the voice.
+ * On an account case, "remove" takes down the photos in `removePhotos`, and the others may do so too.
  * Every action except no_action must say which rule was broken (docs/08 §1.2).
  */
 export const modActionSchema = z
@@ -246,7 +247,10 @@ export const modActionSchema = z
     userMessage: z.string().trim().max(500).optional(),
     note: z.string().trim().max(1000).optional(),
     suspensionHours: z.union([z.literal(24), z.literal(72), z.literal(168)]).optional(),
+    /** Ids of the profile photo and/or banner to take down, as shown on the case. */
+    removePhotos: z.array(z.uuid()).max(2).default([]),
   })
+  .refine((a) => a.action !== "no_action" || a.removePhotos.length === 0, { message: "Clearing a case can't remove photos", path: ["removePhotos"] })
   .refine((a) => a.action === "no_action" || a.rule !== undefined, { message: "Choose the rule that was broken", path: ["rule"] })
   .refine((a) => a.action !== "suspend" || a.suspensionHours !== undefined, { message: "Choose how long", path: ["suspensionHours"] });
 
