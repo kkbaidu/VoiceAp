@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { MOD_ACTIONS, SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shared";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { actionLabel, photoNames, priority, reasonLabel, type CaseDetail } from "../../lib/moderation";
+import { actionLabel, photoNames, priority, reasonLabel, reportsLabel, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
@@ -96,7 +96,7 @@ function CaseScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={{ padding: 16, gap: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
           <Text style={{ color: pr.urgent ? t.danger : t.muted, fontSize: 13, fontWeight: font.heavy }}>
-            {pr.label.toUpperCase()} · {c.reportCount} {c.reportCount === 1 ? "REPORT" : "REPORTS"} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO
+            {pr.label.toUpperCase()} · {(c.reportCount ? reportsLabel(c.reportCount) : "Found automatically").toUpperCase()} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Avatar name={c.target.user.displayName} seed={c.target.user.id} url={c.target.user.avatarUrl} size={40} />
@@ -122,14 +122,30 @@ function CaseScreen() {
           )}
         </View>
 
-        <SectionTitle>Reports</SectionTitle>
+        {c.status === "open" && [...c.flags, ...c.reports].some((x) => x.reason === "self_harm") ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 16 }}><Note>Someone may be at risk. They need help, not a penalty. If it looks real, get a person who can reach them, such as their hall tutor or UG Counselling.</Note></View>
+        ) : null}
+        {c.flags.length ? (
+          <>
+            <SectionTitle>Found automatically</SectionTitle>
+            {c.flags.map((f) => (
+              <View key={f.reason} style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
+                <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.semibold }}>{reasonLabel(f.reason)}</Text>
+                {f.matched ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{f.matched}</Text> : null}
+              </View>
+            ))}
+            <Text style={{ color: t.muted, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingTop: 8 }}>The check only compares words. It can't tell a joke or a quote from the real thing, so read the voice first.</Text>
+          </>
+        ) : null}
+
+        {c.reportCount ? <SectionTitle>Reports</SectionTitle> : null}
         {c.reports.map((r, i) => (
           <View key={i} style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
             <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.semibold }}>{reasonLabel(r.reason)} <Text style={{ color: t.muted, fontWeight: font.regular }}>· {timeAgo(r.createdAt)} ago</Text></Text>
             {r.details ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, marginTop: 4 }}>"{r.details}"</Text> : null}
           </View>
         ))}
-        <Text style={{ color: t.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 8 }}>Reporters stay anonymous, even to moderators.</Text>
+        {c.reportCount ? <Text style={{ color: t.muted, fontSize: 13, paddingHorizontal: 16, paddingTop: 8 }}>Reporters stay anonymous, even to moderators.</Text> : null}
 
         <SectionTitle>{`@${c.target.user.handle} in UG`}</SectionTitle>
         <View style={{ paddingHorizontal: 16, gap: 4 }}>

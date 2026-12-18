@@ -66,9 +66,10 @@ function Compose() {
         patch(p.uri, { id });
         media.push({ id, ...(p.alt.trim() ? { alt: p.alt.trim() } : {}) });
       }
-      await api("POST", "/communities/ug/posts", { body: body.trim(), media, shareable: canShare, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
+      const r = await api<{ support?: boolean }>("POST", "/communities/ug/posts", { body: body.trim(), media, shareable: canShare, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
       if (!replyTo) markPosted();
-      router.back();
+      if (r.support) router.replace("/support");
+      else router.back();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Couldn't post. Try again.");
       setBusy(false);

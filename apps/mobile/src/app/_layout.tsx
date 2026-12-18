@@ -12,6 +12,7 @@ export default function RootLayout() {
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
           <Stack.Screen name="compose" options={{ presentation: "modal" }} />
+          <Stack.Screen name="support" options={{ presentation: "modal" }} />
           <Stack.Screen name="report" options={{ presentation: "modal" }} />
           <Stack.Screen name="appeal" options={{ presentation: "modal" }} />
           <Stack.Screen name="edit-profile" options={{ presentation: "modal" }} />

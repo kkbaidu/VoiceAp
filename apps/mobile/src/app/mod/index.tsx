@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } fr
 import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { ACTION_LABEL, actionLabel, priority, reasonLabel, type AppealSummary, type CaseSummary } from "../../lib/moderation";
+import { ACTION_LABEL, actionLabel, caseSources, priority, type AppealSummary, type CaseSummary } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader } from "../../components/ListRow";
@@ -52,6 +52,12 @@ function Queue() {
           );
         })}
       </View>
+      {status === "open" ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push("/mod/words")} style={({ pressed }) => ({ flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}>
+          <Text style={{ color: t.link, fontSize: 15, fontWeight: font.semibold }}>Words to watch</Text>
+          <Text style={{ color: t.muted, fontSize: 15 }}>›</Text>
+        </Pressable>
+      ) : null}
       {status === "appeals" ? (
         <FlatList
           data={appeals ?? []}
@@ -91,11 +97,10 @@ function Queue() {
         }
         renderItem={({ item: c }) => {
           const pr = priority(c.severity);
-          const reasons = (c.reasons ?? []).map((r) => reasonLabel(r.reason)).join(", ");
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${pr.label}. ${c.target.type === "post" ? "Voice" : "Account"} by @${c.target.user.handle}. ${c.reportCount} ${c.reportCount === 1 ? "report" : "reports"}: ${reasons}`}
+              accessibilityLabel={`${pr.label}. ${c.target.type === "post" ? "Voice" : "Account"} by @${c.target.user.handle}. ${caseSources(c)}`}
               onPress={() => router.push(`/mod/${c.id}`)}
               style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}
             >
@@ -111,7 +116,7 @@ function Queue() {
               </Text>
               {c.target.post ? <Text numberOfLines={2} style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{c.target.post.body || (c.target.post.media.length === 1 ? "Photo" : "Photos")}</Text> : null}
               <Text style={{ color: t.muted, fontSize: 13 }}>
-                {c.reportCount} {c.reportCount === 1 ? "report" : "reports"}: {reasons}
+                {caseSources(c)}
                 {c.status === "resolved" && c.target.post ? ` · ${c.target.post.state === "removed" ? ACTION_LABEL.remove : "Voice " + c.target.post.state}` : ""}
               </Text>
             </Pressable>

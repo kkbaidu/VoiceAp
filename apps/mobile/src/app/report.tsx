@@ -6,6 +6,7 @@ import { api, ApiError } from "../lib/api";
 import { confirmBlock, mute } from "../lib/safety";
 import { font, useTheme } from "../lib/theme";
 import { MembersOnly } from "../components/Guard";
+import { SupportContacts } from "../components/Support";
 import { Icon } from "../components/Icon";
 import { Button, ErrorBox, Field, Note, Screen } from "../components/ui";
 
@@ -133,12 +134,13 @@ function Report() {
   );
 }
 
-/** Shown when someone may be at risk. TODO before launch: verify numbers and add UG Counselling contacts (docs/08 §2.4). */
+/** Shown when someone may be at risk. */
 function CrisisNote() {
   return (
-    <Note>
-      If someone is in danger right now, call 112 (emergency) or get help from someone nearby. A moderator will also see your report.
-    </Note>
+    <View style={{ gap: 10 }}>
+      <Note>If someone is in danger right now, call for help or get someone nearby. A moderator will also see your report.</Note>
+      <SupportContacts />
+    </View>
   );
 }
 

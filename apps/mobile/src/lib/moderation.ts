@@ -25,6 +25,8 @@ export interface CaseSummary {
   resolvedAt: string | null;
   target: CaseTarget;
   reasons: { reason: string; count: number }[] | null;
+  /** Found by the automatic check, with the words that matched (gone once the voice is erased). */
+  flags: { reason: string; matched: string | null }[];
 }
 
 export interface CaseDetail extends CaseSummary {
@@ -38,6 +40,16 @@ export interface CaseDetail extends CaseSummary {
 }
 
 export const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+
+/** "2 reports: Hate, Spam or scam · Found automatically: Threat of violence" */
+export function caseSources(c: Pick<CaseSummary, "reportCount" | "reasons" | "flags">): string {
+  const list = (xs: { reason: string }[]) => xs.map((x) => reasonLabel(x.reason)).join(", ");
+  return [
+    c.reportCount ? `${reportsLabel(c.reportCount)}: ${list(c.reasons ?? [])}` : null,
+    c.flags.length ? `Found automatically: ${list(c.flags)}` : null,
+  ].filter(Boolean).join(" · ");
+}
+export const reportsLabel = (n: number) => `${n} ${n === 1 ? "report" : "reports"}`;
 
 export const ACTION_LABEL: Record<ModAction, string> = {
   no_action: "Cleared (no action)",

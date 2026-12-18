@@ -20,6 +20,7 @@ import { mediaRoutes } from "./modules/media.js";
 import { sharePages, shareRoutes } from "./modules/share.js";
 import { accountRoutes } from "./modules/accounts.js";
 import { exportRoutes } from "./modules/export.js";
+import { screeningRoutes } from "./modules/screening.js";
 import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
 
@@ -110,6 +111,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     notificationRoutes(v1, ctx);
     safetyRoutes(v1, ctx);
     moderationRoutes(v1, ctx);
+    screeningRoutes(v1, ctx);
     appealRoutes(v1, ctx);
     searchRoutes(v1, ctx);
     mediaRoutes(v1, ctx);

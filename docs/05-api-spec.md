@@ -61,7 +61,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.4 Posts
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }`. **Built:** `{ body, media?: [{ id, alt? }], replyToId?, quoteOfId?, shareable? }` (reply or quote, not both; `shareable` defaults to false). Up to 4 photos; `body` may be empty if there are photos. A quote must be of a voice in the same community. @mentions of community members are recorded (up to 10) and notified; the person replied to or quoted isn't notified twice |
+| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }`. **Built:** `{ body, media?: [{ id, alt? }], replyToId?, quoteOfId?, shareable? }` (reply or quote, not both; `shareable` defaults to false). Up to 4 photos; `body` may be empty if there are photos. A quote must be of a voice in the same community. @mentions of community members are recorded (up to 10) and notified; the person replied to or quoted isn't notified twice. The response has `support: true` next to `data` when the voice suggests its author may be at risk, so the app can offer help ([ADR-0016](adr/0016-word-check-asks-a-moderator.md)) |
 | POST | `/posts/{id}/share` | **Built.** Public link for a voice: `{ url }`, the same for everyone. 403 `sharing_off` if its author keeps it to members |
 | DELETE | `/posts/{id}/share` | **Built.** Author only: makes the voice members-only for good; its link stops working |
 | GET | `/s/{key}` (no `/v1`) | **Built.** The public web page for one voice, with Open Graph tags for chat previews. No replies, counts or quoted voice. 404 page when deleted, moderated, switched off or the account is suspended |
@@ -124,9 +124,11 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | Method | Path | Description | Who |
 |--------|------|-------------|-----|
 | POST | `/reports` | `{ targetType: post\|user, targetId, reason, details?, community? }`; reasons and severities in `REPORT_REASONS` (shared). Severity-5 reports hide the voice at once ([ADR-0015](adr/0015-auto-hide-on-severe-reports.md)). 20 per hour. **Built** | Any member |
-| GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. **Built** | Moderators |
+| GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. `flags` lists what the automatic check found (`reason`, `matched`); they aren't counted in `reportCount`. **Built** | Moderators |
 | GET | `/mod/cases/{id}` | Case detail: content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
 | POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168, removePhotos? }`. A rule is required except for `no_action`. On account cases `removePhotos` lists the ids from `target.photos` to take down; `remove` needs at least one. 422 if the person has changed the photo since. The author gets a `moderation` notification. **Built** | Moderators |
+| GET / POST | `/communities/{slug}/mod/terms` | Words moderators want to hear about. `POST { phrase, reason }`; the same word again changes its reason. 500 at most. **Built** | Moderators |
+| DELETE | `/communities/{slug}/mod/terms/{id}` | Stop watching a word. **Built** | Moderators |
 | GET / POST | `/communities/{slug}/mod/members/{user}` | Member lookup, sanctions | Moderators |
 | POST | `/appeals` | `{ actionId, statement (10–1000) }`. Once per decision, within 30 days; banned people can still appeal. Moderation notices carry `actionId`, `canAppeal`, `appealUntil`, `about` (post or user), `removedPhotos` and `appeal { status, message }`. **Built** | Affected user |
 | GET | `/communities/{slug}/mod/appeals?status=open\|decided` | Appeals, oldest first. Never lists your own. **Built** | Moderators |

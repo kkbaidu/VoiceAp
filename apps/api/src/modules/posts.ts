@@ -10,6 +10,7 @@ import { requireMember } from "../lib/membership.js";
 import { firstLink, linkJson, saveLink } from "../lib/links.js";
 import { claimMedia, mediaJson } from "../lib/media.js";
 import { notify, unnotify } from "../lib/notify.js";
+import { screenVoice } from "../lib/screening.js";
 import { feedFilters, isBlockedEitherWay, notBlocked, requireCanAct } from "../lib/safety.js";
 
 type Params = { slug: string };
@@ -136,7 +137,7 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
     await requireCanAct(sql, userId, community.id, ctx.now(), { posting: true });
 
     const id = newId();
-    await sql.begin(async (tx) => {
+    const { support } = await sql.begin(async (tx) => {
       let rootId: string | null = null;
       const notified: string[] = [];
       if (input.replyToId) {
@@ -183,8 +184,10 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
         notified.push(quoted.author_id);
       }
       await recordMentions(tx, { postId: id, authorId: userId, communityId: community.id, body: input.body, skip: notified, now: ctx.now() });
+      return screenVoice(tx, { id, authorId: userId, communityId: community.id, body: input.body, alts: input.media.flatMap((m) => m.alt ?? []), now: ctx.now() });
     });
-    return reply.status(201).send({ data: await one(userId, id) });
+    // `support`: the voice suggests its author is struggling, so the app offers help. Only they are told.
+    return reply.status(201).send({ data: await one(userId, id), ...(support ? { support } : {}) });
   });
 
   // Everything posted in the community, newest first: voices and quotes, not replies or revoices.

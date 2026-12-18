@@ -1,5 +1,6 @@
 import type { Sql } from "../db/client.js";
 import { feedFilters } from "./safety.js";
+import { notAwaitingReview } from "./screening.js";
 
 /** For You ranking (docs/07 §1.2). Every number that shapes the feed is here. */
 export const RANK = {
@@ -69,6 +70,7 @@ export async function rankCandidates(sql: Sql, viewer: string, communityId: stri
         FROM posts p
         WHERE p.community_id = ${communityId} AND p.kind IN ('original','quote')
           AND p.deleted_at IS NULL AND p.moderation_state = 'visible'
+          AND (p.author_id = ${viewer} OR ${notAwaitingReview(sql)}) -- authors shouldn't find out by its absence
           AND p.created_at > ${start} AND p.created_at <= ${asOf}
           AND (p.author_id <> ${viewer} OR p.created_at > ${new Date(asOf.getTime() - RANK.ownFirstMinutes * 60_000)})
           AND ${feedFilters(sql, viewer, asOf)}

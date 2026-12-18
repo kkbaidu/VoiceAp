@@ -4,6 +4,7 @@ import { REPORT_REASONS, modActionSchema, reportSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError, notFound } from "../lib/errors.js";
+import { openCase } from "../lib/cases.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
 import { mediaJson, removedMediaJson, signMediaLinks } from "../lib/media.js";
@@ -19,7 +20,7 @@ const STRIKE_MONTHS = 6;
 const idParams = z.object({ id: z.uuid("Not a valid id") });
 
 /** Moderators and admins of the community only. */
-async function requireModerator(sql: Sql, userId: string, community: CommunityRow, now: Date) {
+export async function requireModerator(sql: Sql, userId: string, community: CommunityRow, now: Date) {
   const [m] = await sql<{ role: string }[]>`
     SELECT role FROM memberships
     WHERE user_id = ${userId} AND community_id = ${community.id} AND status = 'active'
@@ -46,7 +47,10 @@ const caseColumns = (sql: Sql) => sql`
   mc.opened_at AS "openedAt", mc.resolved_at AS "resolvedAt",
   ${targetJson(sql)} AS target,
   (SELECT json_agg(json_build_object('reason', x.reason, 'count', x.n) ORDER BY x.n DESC, x.reason)
-     FROM (SELECT reason, count(*)::int AS n FROM reports WHERE case_id = mc.id GROUP BY reason) x) AS reasons`;
+     FROM (SELECT reason, count(*)::int AS n FROM reports WHERE case_id = mc.id GROUP BY reason) x) AS reasons,
+  -- Found by the automatic check, not by a person
+  (SELECT COALESCE(json_agg(json_build_object('reason', sf.reason, 'matched', sf.matched) ORDER BY sf.reason), '[]')
+     FROM screening_flags sf WHERE sf.case_id = mc.id) AS flags`;
 
 const caseFrom = (sql: Sql) => sql`
   FROM moderation_cases mc
@@ -103,24 +107,19 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
     const severity = SEVERITY[input.reason]!;
     const now = ctx.now();
     await sql.begin(async (tx) => {
-      const [c] = await tx<{ id: string }[]>`
-        INSERT INTO moderation_cases (id, community_id, target_type, target_id, target_user_id, severity, opened_at)
-        VALUES (${newId()}, ${community.id}, ${input.targetType}, ${input.targetId}, ${targetUserId}, ${severity}, ${now})
-        ON CONFLICT (community_id, target_type, target_id) WHERE status = 'open'
-        DO UPDATE SET severity = GREATEST(moderation_cases.severity, EXCLUDED.severity)
-        RETURNING id`;
+      const caseId = await openCase(tx, { communityId: community.id, targetType: input.targetType, targetId: input.targetId, targetUserId, severity, now });
       const inserted = await tx`
         INSERT INTO reports (id, reporter_id, community_id, case_id, target_type, target_id, reason, details, created_at)
-        VALUES (${newId()}, ${userId}, ${community.id}, ${c!.id}, ${input.targetType}, ${input.targetId}, ${input.reason},
+        VALUES (${newId()}, ${userId}, ${community.id}, ${caseId}, ${input.targetType}, ${input.targetId}, ${input.reason},
                 ${input.details || null}, ${now})
         ON CONFLICT (case_id, reporter_id) DO NOTHING RETURNING 1`;
-      if (inserted.length) await tx`UPDATE moderation_cases SET report_count = report_count + 1 WHERE id = ${c!.id}`;
+      if (inserted.length) await tx`UPDATE moderation_cases SET report_count = report_count + 1 WHERE id = ${caseId}`;
 
       if (input.targetType === "post" && severity >= AUTO_HIDE_SEVERITY && postState === "visible") {
         await tx`UPDATE posts SET moderation_state = 'hidden' WHERE id = ${input.targetId}`;
-        await tx`UPDATE moderation_cases SET auto_hidden = true WHERE id = ${c!.id}`;
+        await tx`UPDATE moderation_cases SET auto_hidden = true WHERE id = ${caseId}`;
         await audit(tx, { actorId: null, action: "post.auto_hidden", entityType: "post", entityId: input.targetId,
-                          after: { reason: input.reason, caseId: c!.id }, now });
+                          after: { reason: input.reason, caseId }, now });
       }
     });
     return reply.status(201).send({ data: { received: true } });

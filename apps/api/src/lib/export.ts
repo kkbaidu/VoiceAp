@@ -15,7 +15,7 @@ interface Voice {
 
 const NOT_INCLUDED = [
   "Reports other people sent about you, to protect them.",
-  "Who made a moderation decision.",
+  "Who made a moderation decision, and whether our automatic check asked a moderator to look at a voice.",
   "Voices written by other people, even if you liked, saved or replied to them.",
   "Photos that moderators took down.",
   "Your password. We only keep a scrambled form that can't be turned back.",

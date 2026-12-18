@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Ctx } from "../app.js";
 import type { Sql } from "../db/client.js";
 import { notFound } from "../lib/errors.js";
+import { notAwaitingReview } from "../lib/screening.js";
 import { parse } from "../lib/validate.js";
 import { requireMember } from "../lib/membership.js";
 import { cursorSchema, feedPage, selectPosts, visible } from "./posts.js";
@@ -27,8 +28,8 @@ export async function computeTrends(sql: Sql, communityId: string, now: Date): P
   return sql<Trend[]>`
     WITH recent AS (
       SELECT h.tag::text AS tag, COALESCE(h.display, h.tag::text) AS display,
-             count(DISTINCT p.author_id) FILTER (WHERE p.deleted_at IS NULL AND p.moderation_state = 'visible')::int AS authors,
-             count(*) FILTER (WHERE p.deleted_at IS NULL AND p.moderation_state = 'visible')::int AS posts,
+             count(DISTINCT p.author_id) FILTER (WHERE p.deleted_at IS NULL AND p.moderation_state = 'visible' AND ${notAwaitingReview(sql)})::int AS authors,
+             count(*) FILTER (WHERE p.deleted_at IS NULL AND p.moderation_state = 'visible' AND ${notAwaitingReview(sql)})::int AS posts,
              count(*)::int AS all_posts,
              h.id AS hashtag_id
       FROM post_hashtags ph
@@ -71,7 +72,7 @@ async function popularThisWeek(sql: Sql, communityId: string, now: Date) {
     JOIN posts p ON p.id = ph.post_id
     JOIN hashtags h ON h.id = ph.hashtag_id
     WHERE p.community_id = ${communityId} AND p.created_at > ${new Date(now.getTime() - 7 * 86_400_000)}
-      AND p.deleted_at IS NULL AND p.moderation_state = 'visible'
+      AND p.deleted_at IS NULL AND p.moderation_state = 'visible' AND ${notAwaitingReview(sql)}
     GROUP BY h.id
     HAVING count(DISTINCT p.author_id) >= ${POPULAR_MIN_AUTHORS}
     ORDER BY authors DESC, posts DESC, max(p.created_at) DESC

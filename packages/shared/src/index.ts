@@ -265,6 +265,22 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
 const reasonIds = REPORT_REASONS.map((r) => r.id) as [ReportReason, ...ReportReason[]];
 
+/**
+ * What the automatic check of new voices looks for. Severity only sets the place in the queue; nothing is hidden.
+ * A threat ranks below a reported one, because words alone are often a joke.
+ */
+export const SCREEN_REASONS = [
+  { id: "threat", severity: 4 }, { id: "hate", severity: 4 }, { id: "harassment", severity: 3 }, { id: "sexual", severity: 3 },
+  { id: "child_safety", severity: 5 }, { id: "self_harm", severity: 5 }, { id: "academic_fraud", severity: 2 }, { id: "spam", severity: 1 }, { id: "other", severity: 1 },
+] as const satisfies readonly { id: ReportReason; severity: number }[];
+export type ScreenReason = (typeof SCREEN_REASONS)[number]["id"];
+
+/** A word moderators want to be told about. */
+export const screenTermSchema = z.object({
+  phrase: z.string().trim().min(1, "Enter a word or phrase").max(50, "Keep it under 50 characters"),
+  reason: z.enum(SCREEN_REASONS.map((r) => r.id) as [ScreenReason, ...ScreenReason[]], "Choose a reason"),
+});
+
 export const reportSchema = z.object({
   targetType: z.enum(["post", "user"]),
   targetId: z.uuid("Not a valid id"),

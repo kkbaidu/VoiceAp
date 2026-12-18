@@ -29,6 +29,8 @@ export async function eraseDeletedVoices(sql: Sql, storage: Storage, now: Date):
       const ids = due.map((d) => d.id);
       const files = await tx<{ key: string; purpose: MediaPurpose }[]>`
         DELETE FROM media WHERE id IN (SELECT media_id FROM post_media WHERE post_id = ANY(${ids}::uuid[])) RETURNING key, purpose`;
+      // Moderators' records stay, without the person's words.
+      await tx`UPDATE screening_flags SET matched = NULL WHERE case_id IN (SELECT id FROM moderation_cases WHERE target_id = ANY(${ids}::uuid[]))`;
       await tx`DELETE FROM posts WHERE id = ANY(${ids}::uuid[])`;
       return { count: ids.length, files: [...files] };
     });
