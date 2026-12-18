@@ -14,6 +14,12 @@ const schema = z.object({
   EXPO_ACCESS_TOKEN: z.string().optional().transform((v) => v || undefined),
   /** Where people outside reach this server, for links to shared voices. No slash at the end. */
   PUBLIC_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3100").transform((u) => new URL(u).origin),
+  /**
+   * Addresses of our own proxies (load balancer, Cloudflare…), comma-separated: IPs, ranges like 10.0.0.0/8, or
+   * "loopback" and "uniquelocal". Only their notes about where a request came from are believed. Left out, everyone
+   * seems to come from the proxy and shares one sign-in limit; too wide, and callers can claim any address.
+   */
+  TRUSTED_PROXIES: z.string().optional().transform((v) => v?.trim() || undefined),
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
 });
 

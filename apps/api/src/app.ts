@@ -46,7 +46,7 @@ export function buildApp(deps: Deps): FastifyInstance {
   const app = Fastify({
     logger: process.env.NODE_ENV === "test" ? false : { redact: ["req.headers.authorization", "req.body.password", "req.body.code"] },
     bodyLimit: 64 * 1024,
-    trustProxy: true,
+    trustProxy: deps.config.TRUSTED_PROXIES ?? false,
   });
 
   const ctx: Ctx = {

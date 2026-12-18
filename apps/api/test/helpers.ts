@@ -21,6 +21,7 @@ export const config: Config = {
   PUSH_PROVIDER: "off",
   EXPO_ACCESS_TOKEN: undefined,
   PUBLIC_URL: "https://voiceap.example",
+  TRUSTED_PROXIES: undefined,
   MAIL_FROM: "VoiceAp <verify@voiceap.app>",
 };
 
@@ -43,7 +44,7 @@ export function setupTestEnv(): TestEnv {
     await migrate(env.sql, () => {});
   });
   beforeEach(async () => {
-    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts, links, password_resets, carried_sanctions RESTART IDENTITY CASCADE`;
+    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts, links, password_resets, password_attempts, carried_sanctions RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
     env.storage = memoryStorage();

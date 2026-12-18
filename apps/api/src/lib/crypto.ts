@@ -18,6 +18,9 @@ export function hashOtp(secret: string, requestId: string, code: string): string
 /** A stand-in for an email address that can be compared but not read back. */
 export const hashEmail = (secret: string, email: string) => createHmac("sha256", secret).update(`email:${email.toLowerCase()}`).digest("hex");
 
+/** The same for a network address. */
+export const hashIp = (secret: string, ip: string) => createHmac("sha256", secret).update(`ip:${ip}`).digest("hex");
+
 export function safeEqualHex(a: string, b: string): boolean {
   const ab = Buffer.from(a, "hex");
   const bb = Buffer.from(b, "hex");

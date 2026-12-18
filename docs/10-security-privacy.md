@@ -32,7 +32,8 @@
 - [x] Link previews can't reach private networks: public addresses only, checked when connecting and after every redirect; standard ports, 8 s, size limits after unpacking. Pictures are copied and re-encoded, so seeing a voice never contacts the linked site
 - [x] Shared voices: only with the author's say, through an unguessable link; pages allow no scripts, stay out of search engines and aren't cached, so switching off works at once
 - [x] Password reset: emailed code, hashed, 10 min, 5 guesses; the answer never reveals whether an address has an account; resetting signs out every device
-- [ ] Limit on wrong passwords at sign-in
+- [x] Limit on wrong passwords: 10 per account from one network in 15 minutes, 50 per account from anywhere in an hour, 300 from one network in 15 minutes (high, because campus Wi-Fi can look like one address). Resetting the password clears an account's count. Made-up addresses get the same answers in the same time
+- [ ] `TRUSTED_PROXIES` set to the hosting provider's and Cloudflare's addresses in production, and checked: without it everyone shares one network limit
 - [ ] Short-lived access tokens (15 min), rotating refresh tokens with reuse detection
 
 **Infrastructure**

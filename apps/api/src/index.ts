@@ -4,6 +4,7 @@ import { createSql } from "./db/client.js";
 import { smtpMailer } from "./lib/mailer.js";
 import { sweepRemovedPhotos, sweepUnusedMedia } from "./lib/media.js";
 import { eraseClosedAccounts } from "./lib/accounts.js";
+import { sweepAttempts } from "./lib/password-guard.js";
 import { fetchLinks, sweepLinks } from "./lib/links.js";
 import { webFetcher } from "./lib/web.js";
 import { expoPush } from "./lib/push.js";
@@ -16,7 +17,7 @@ const storage = diskStorage(config.MEDIA_DIR);
 const web = webFetcher();
 const app = buildApp({ config, sql, storage, web, mailer: smtpMailer(config.SMTP_URL, config.MAIL_FROM) });
 
-const sweep = () => Promise.all([sweepUnusedMedia(sql, storage, new Date()), sweepRemovedPhotos(sql, storage, new Date()), sweepLinks(sql, storage, new Date()), eraseClosedAccounts({ sql, storage, secret: config.OTP_SECRET }, new Date())]).catch((e) => app.log.error(e, "cleanup failed"));
+const sweep = () => Promise.all([sweepUnusedMedia(sql, storage, new Date()), sweepRemovedPhotos(sql, storage, new Date()), sweepLinks(sql, storage, new Date()), eraseClosedAccounts({ sql, storage, secret: config.OTP_SECRET }, new Date()), sweepAttempts(sql, new Date())]).catch((e) => app.log.error(e, "cleanup failed"));
 const sweepTimer = setInterval(sweep, 3_600_000);
 void sweep();
 

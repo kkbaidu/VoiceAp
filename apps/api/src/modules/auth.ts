@@ -3,7 +3,8 @@ import { loginSchema, refreshSchema, signupSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { ApiError } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
-import { hashPassword, newRefreshToken, sha256, verifyPassword } from "../lib/crypto.js";
+import { hashPassword, newRefreshToken, sha256 } from "../lib/crypto.js";
+import { checkPassword } from "../lib/password-guard.js";
 import { signAccessToken } from "../lib/tokens.js";
 import { erasedOn, reopenAccount } from "../lib/accounts.js";
 import { longDate } from "./accounts.js";
@@ -48,14 +49,17 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx) {
       SELECT id, password_hash, status, deleted_at FROM users WHERE login_email = ${input.email}`;
     // Same message whether the email or the password is wrong.
     const wrong = () => new ApiError(401, "invalid_credentials", "That email and password don't match.");
-    if (!user || user.status === "suspended" || !(await verifyPassword(user.password_hash, input.password))) throw wrong();
-    if (user.status === "deleted") {
-      const until = erasedOn(user.deleted_at!);
+    const known = user && user.status !== "suspended" ? user : undefined;
+    const ok = await checkPassword({ sql, secret: ctx.config.OTP_SECRET, now: ctx.now() },
+      { email: input.email, ip: req.ip, password: input.password, passwordHash: known?.password_hash ?? null });
+    if (!ok || !known) throw wrong();
+    if (known.status === "deleted") {
+      const until = erasedOn(known.deleted_at!);
       if (until <= ctx.now()) throw wrong();
       if (!input.restore) throw new ApiError(403, "account_deleted", `You deleted this account. It will be erased on ${longDate(until)}.`);
-      if (!(await sql.begin((tx) => reopenAccount(tx, user.id, ctx.now())))) throw wrong();
+      if (!(await sql.begin((tx) => reopenAccount(tx, known.id, ctx.now())))) throw wrong();
     }
-    const { sessionId: _, ...tokens } = await issueSession(user.id, req.headers["user-agent"]);
+    const { sessionId: _, ...tokens } = await issueSession(known.id, req.headers["user-agent"]);
     return { data: tokens };
   });
 

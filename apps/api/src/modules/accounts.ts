@@ -2,9 +2,10 @@ import type { FastifyInstance } from "fastify";
 import { ACCOUNT_GRACE_DAYS, deleteAccountSchema, forgotPasswordSchema, resetPasswordSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import { closeAccount, erasedOn } from "../lib/accounts.js";
-import { generateOtp, hashEmail, hashOtp, hashPassword, safeEqualHex, verifyPassword } from "../lib/crypto.js";
+import { generateOtp, hashEmail, hashOtp, hashPassword, safeEqualHex } from "../lib/crypto.js";
 import { ApiError } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
+import { checkPassword, forgetAttempts } from "../lib/password-guard.js";
 import type { Mail } from "../lib/mailer.js";
 import { parse } from "../lib/validate.js";
 
@@ -70,6 +71,7 @@ export function accountRoutes(app: FastifyInstance, ctx: Ctx) {
       // Whoever knew the old password is signed out everywhere.
       await tx`UPDATE sessions SET revoked_at = ${now} WHERE user_id = ${match.user_id} AND revoked_at IS NULL`;
       await tx`DELETE FROM devices WHERE user_id = ${match.user_id}`;
+      await forgetAttempts(tx, ctx.config.OTP_SECRET, email);
       return true;
     });
     if (!done) throw new ApiError(422, "code_invalid", "That code isn't right or has expired. Check it, or send a new one.");
@@ -86,7 +88,10 @@ export function accountRoutes(app: FastifyInstance, ctx: Ctx) {
     const userId = await ctx.requireUser(req);
     const { password } = parse(deleteAccountSchema, req.body);
     const [user] = await sql<{ password_hash: string; email: string }[]>`SELECT password_hash, login_email::text AS email FROM users WHERE id = ${userId}`;
-    if (!(await verifyPassword(user!.password_hash, password))) {
+    // Same limit as signing in, or this would be a way to keep guessing.
+    const ok = await checkPassword({ sql, secret: ctx.config.OTP_SECRET, now: ctx.now() },
+      { email: user!.email, ip: req.ip, password, passwordHash: user!.password_hash });
+    if (!ok) {
       throw new ApiError(422, "validation_failed", "That isn't your password.", { fields: { password: "That isn't your password." } });
     }
     const now = ctx.now();
