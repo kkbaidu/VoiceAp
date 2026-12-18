@@ -45,7 +45,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.3 Profiles & graph
 | Method | Path | Description |
 |--------|------|-------------|
-| GET / PATCH | `/me/profile` | Read / update own profile. **Built:** `PATCH /me/profile` takes `{ displayName?, bio? (≤160), programme?, hall?, year? (1–8) }`; `""` or `null` clears an optional field; the handle can't change. `GET /me` and `GET /users/{handle}` return `programme`, `hall`, `year` |
+| GET / PATCH | `/me/profile` | Read / update own profile. **Built:** `PATCH /me/profile` takes `{ displayName?, bio? (≤160), programme?, hall?, year? (1–8), allowSharing? }`; `""` or `null` clears an optional field; the handle can't change. `GET /me` and `GET /users/{handle}` return `programme`, `hall`, `year` |
 | GET | `/users/{handle}` | Public profile (shows affiliation badges for shared communities only) |
 | GET | `/communities/{slug}/users/{handle}/posts` | Profile posts in a community (tabs: `?tab=posts\|replies\|media\|likes`). **Built:** all of the person's visible voices, no `tab` yet; viewer must be a member |
 | POST / DELETE | `/users/{id}/follow` | Follow / unfollow |
@@ -57,7 +57,10 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 ### 2.4 Posts
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }`. **Built:** `{ body, media?: [{ id, alt? }], replyToId?, quoteOfId? }` (not both). Up to 4 photos; `body` may be empty if there are photos. A quote must be of a voice in the same community. @mentions of community members are recorded (up to 10) and notified; the person replied to or quoted isn't notified twice |
+| POST | `/communities/{slug}/posts` | Create voice: `{ body, media_ids[], reply_to_id?, quote_of_id?, space_id?, poll? }`. **Built:** `{ body, media?: [{ id, alt? }], replyToId?, quoteOfId?, shareable? }` (reply or quote, not both; `shareable` defaults to false). Up to 4 photos; `body` may be empty if there are photos. A quote must be of a voice in the same community. @mentions of community members are recorded (up to 10) and notified; the person replied to or quoted isn't notified twice |
+| POST | `/posts/{id}/share` | **Built.** Public link for a voice: `{ url }`, the same for everyone. 403 `sharing_off` if its author keeps it to members |
+| DELETE | `/posts/{id}/share` | **Built.** Author only: makes the voice members-only for good; its link stops working |
+| GET | `/s/{key}` (no `/v1`) | **Built.** The public web page for one voice, with Open Graph tags for chat previews. No replies, counts or quoted voice. 404 page when deleted, moderated, switched off or the account is suspended |
 | GET | `/posts/{id}` | Single post (membership checked against the post's community) |
 | GET | `/posts/{id}/thread` | Ancestors + replies (paginated) |
 | DELETE | `/posts/{id}` | Delete own post. **Built:** also lowers the reply/quote/revoice count of the voice it pointed at |
@@ -68,7 +71,7 @@ A full OpenAPI 3.1 file (`openapi.yaml`) should be generated from code once the 
 | POST | `/posts/{id}/poll/vote` | `{ option_id }` |
 | GET | `/me/bookmarks` | My bookmarks, most recently saved first. **Built** |
 
-**Built post shape** adds `quoteOfId`, `revoiceOfId`, `revoiceCount`, `quoteCount`, `revoicedByViewer`, `bookmarkedByViewer`, `mentions` (handles that link), `media` (`[{ id, url, fullUrl, width, height, alt }]`), `quoted` (on quotes: the quoted voice, or `null` if deleted or hidden from you) and `revoiceOf` (on revoices). Feeds drop revoices of voices you can't or chose not to see (deleted, hidden, blocked, muted, muted words). Latest shows voices and quotes; Following and profiles also show replies and revoices. `link` is the card for the first link, the same shape as `/links/preview` returns; null when there is none or while the page is still being fetched (a few seconds after posting).
+**Built post shape** adds `quoteOfId`, `revoiceOfId`, `revoiceCount`, `quoteCount`, `revoicedByViewer`, `bookmarkedByViewer`, `mentions` (handles that link), `media` (`[{ id, url, fullUrl, width, height, alt }]`), `quoted` (on quotes: the quoted voice, or `null` if deleted or hidden from you) and `revoiceOf` (on revoices). Feeds drop revoices of voices you can't or chose not to see (deleted, hidden, blocked, muted, muted words). Latest shows voices and quotes; Following and profiles also show replies and revoices. `link` is the card for the first link, the same shape as `/links/preview` returns; null when there is none or while the page is still being fetched (a few seconds after posting). `canShare` says whether Share works.
 
 ### 2.5 Timelines
 | Method | Path | Description |

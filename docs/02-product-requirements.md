@@ -113,7 +113,7 @@ Give every real-world community its own "town square": a place where members dis
 
 ## 7. Open questions (decide before build)
 
-1. **Can unverified people read anything?** Recommendation: a small public preview (single shared posts via link) but no browsing of feeds or trends.
+1. **Can unverified people read anything?** Recommendation: a small public preview (single shared posts via link) but no browsing of feeds or trends. **Decided and built:** one voice at a time by link, if its author allows it (on by default for new voices, shown in Compose).
 2. **What can alumni do?** Recommendation: keep account, *Alumni* badge, can read and reply, cannot appear in "Trending" counts.
 3. **Post editing?** Recommendation: no edit in MVP; allow delete + repost. Add a 30-minute edit window with visible history later.
 4. **Character limit?** 280 keeps the X feel; consider 500 for longer campus complaints.

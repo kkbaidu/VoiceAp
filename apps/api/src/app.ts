@@ -17,6 +17,7 @@ import { moderationRoutes } from "./modules/moderation.js";
 import { appealRoutes } from "./modules/appeals.js";
 import { searchRoutes } from "./modules/search.js";
 import { mediaRoutes } from "./modules/media.js";
+import { sharePages, shareRoutes } from "./modules/share.js";
 import { linkRoutes } from "./modules/links.js";
 import { forYouRoutes } from "./modules/foryou.js";
 
@@ -94,6 +95,8 @@ export function buildApp(deps: Deps): FastifyInstance {
 
   app.get("/health", async () => ({ ok: true }));
 
+  sharePages(app, ctx);
+
   app.register(async (v1) => {
     authRoutes(v1, ctx);
     communityRoutes(v1, ctx);
@@ -108,6 +111,7 @@ export function buildApp(deps: Deps): FastifyInstance {
     mediaRoutes(v1, ctx);
     forYouRoutes(v1, ctx);
     linkRoutes(v1, ctx);
+    shareRoutes(v1, ctx);
   }, { prefix: "/v1" });
 
   return app;

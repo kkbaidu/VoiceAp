@@ -71,6 +71,8 @@ export const createPostSchema = z
     replyToId: z.uuid().optional(),
     /** Quote revoice: the voice shown inside this one. */
     quoteOfId: z.uuid().optional(),
+    /** People outside the community can read it through a shared link. Members only unless the app says otherwise. */
+    shareable: z.boolean().default(false),
   })
   .refine((v) => v.body.length > 0 || v.media.length > 0, { message: "Write something first", path: ["body"] })
   .refine((v) => new Set(v.media.map((m) => m.id)).size === v.media.length, { message: "Each photo can be added once", path: ["media"] })
@@ -112,6 +114,7 @@ export type ApiErrorCode =
   | "too_many_attempts"
   | "rate_limited"
   | "suspended"
+  | "sharing_off"
   | "blocked"
   | "internal_error";
 
@@ -309,6 +312,8 @@ const optionalText = (max: number, label: string) =>
   z.string().trim().max(max, `${label} can be at most ${max} characters`).transform((v) => (v === "" ? null : v)).nullable().optional();
 
 export const updateProfileSchema = z.object({
+  /** Off: nobody can share your voices by link, and links already sent stop working. */
+  allowSharing: z.boolean().optional(),
   displayName: displayNameSchema.optional(),
   bio: z.string().trim().max(BIO_MAX_LENGTH, `Bios can be at most ${BIO_MAX_LENGTH} characters`).optional(),
   programme: optionalText(60, "Programme"),

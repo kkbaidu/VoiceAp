@@ -33,12 +33,16 @@ export function selectPosts(sql: Sql, viewer: string) {
            EXISTS (SELECT 1 FROM bookmarks b WHERE b.post_id = p.id AND b.user_id = ${viewer}) AS "bookmarkedByViewer",
            ARRAY(SELECT lower(mp.handle) FROM mentions mn JOIN profiles mp ON mp.user_id = mn.mentioned_user_id
                  WHERE mn.post_id = p.id) AS mentions,
-           ${mediaJson(sql)} AS media, ${linkJson(sql)} AS link
+           ${mediaJson(sql)} AS media, ${linkJson(sql)} AS link,
+           (${canShare(sql)}) AS "canShare"
     FROM posts p
     JOIN communities c ON c.id = p.community_id
     JOIN profiles pr ON pr.user_id = p.author_id
     LEFT JOIN memberships m ON m.user_id = p.author_id AND m.community_id = p.community_id`;
 }
+
+/** For queries with `posts p` and the author's `profiles pr`: may people outside read it through a link? */
+export const canShare = (sql: Sql) => sql`p.shareable AND pr.allow_sharing AND p.kind <> 'revoice' AND p.deleted_at IS NULL AND p.moderation_state = 'visible'`;
 
 export const visible = (sql: Sql) => sql`p.deleted_at IS NULL AND p.moderation_state = 'visible'`;
 
@@ -87,7 +91,7 @@ export function page<T extends { id: string }>(rows: T[], limit: number) {
 }
 
 /** Load a voice the viewer may see (they must be a member of its community). Revoice rows are not voices of their own. */
-async function loadPostForMember(ctx: Ctx, viewer: string, postId: string) {
+export async function loadPostForMember(ctx: Ctx, viewer: string, postId: string) {
   const [p] = await ctx.sql<{ id: string; slug: string; author_id: string; root_id: string | null; community_id: string }[]>`
     SELECT p.id, c.slug, p.author_id, p.root_id, p.community_id FROM posts p JOIN communities c ON c.id = p.community_id
     WHERE p.id = ${postId} AND p.kind <> 'revoice' AND p.deleted_at IS NULL AND p.moderation_state IN ('visible','limited')`;
@@ -158,9 +162,9 @@ export function postRoutes(app: FastifyInstance, ctx: Ctx) {
       const linkId = url ? await saveLink(tx, url, ctx.now()) : null;
       const kind = input.replyToId ? "reply" : input.quoteOfId ? "quote" : "original";
       await tx`
-        INSERT INTO posts (id, community_id, author_id, kind, reply_to_id, root_id, quote_of_id, body, media_count, link_id, created_at)
+        INSERT INTO posts (id, community_id, author_id, kind, reply_to_id, root_id, quote_of_id, body, media_count, link_id, shareable, created_at)
         VALUES (${id}, ${community.id}, ${userId}, ${kind}, ${input.replyToId ?? null}, ${rootId},
-                ${input.quoteOfId ?? null}, ${input.body}, ${input.media.length}, ${linkId}, ${ctx.now()})`;
+                ${input.quoteOfId ?? null}, ${input.body}, ${input.media.length}, ${linkId}, ${input.shareable}, ${ctx.now()})`;
       for (const [position, m] of input.media.entries()) {
         await claimMedia(tx, { id: m.id, userId, purpose: "post", alt: m.alt, now: ctx.now() });
         await tx`INSERT INTO post_media (post_id, media_id, position) VALUES (${id}, ${m.id}, ${position})`;

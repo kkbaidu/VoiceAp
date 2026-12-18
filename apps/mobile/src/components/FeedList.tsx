@@ -18,6 +18,7 @@ export function FeedList({ feed, empty, header }: { feed: ReturnType<typeof useF
     <PostMenu
       post={menuFor}
       onClose={() => setMenuFor(null)}
+      update={feed.update}
       onHideAuthor={(authorId) => feed.setPosts((ps) => ps.filter((p) => p.author.id !== authorId && p.revoiceOf?.author.id !== authorId))}
       onDeleted={(postId) => feed.setPosts((ps) => ps.filter((p) => p.id !== postId && p.revoiceOf?.id !== postId))}
     />

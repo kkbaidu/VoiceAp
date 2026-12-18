@@ -20,6 +20,7 @@ export const config: Config = {
   MEDIA_DIR: "unused",
   PUSH_PROVIDER: "off",
   EXPO_ACCESS_TOKEN: undefined,
+  PUBLIC_URL: "https://voiceap.example",
   MAIL_FROM: "VoiceAp <verify@voiceap.app>",
 };
 

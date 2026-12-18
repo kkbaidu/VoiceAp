@@ -12,6 +12,8 @@ const schema = z.object({
   PUSH_PROVIDER: z.enum(["off", "expo"]).default("off"),
   /** Only needed if "enhanced push security" is on in the Expo account. */
   EXPO_ACCESS_TOKEN: z.string().optional().transform((v) => v || undefined),
+  /** Where people outside reach this server, for links to shared voices. No slash at the end. */
+  PUBLIC_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3100").transform((u) => new URL(u).origin),
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
 });
 

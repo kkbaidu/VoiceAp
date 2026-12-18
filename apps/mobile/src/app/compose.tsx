@@ -28,6 +28,8 @@ function Compose() {
   }, [quoteOf]);
   const [body, setBody] = useState("");
   const [photos, setPhotos] = useState<Draft[]>([]);
+  const [shareable, setShareable] = useState(true);
+  const canShare = shareable && !!me?.allowSharing;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The card others will see. Photos and quotes take its place, as on the voice itself.
@@ -64,7 +66,7 @@ function Compose() {
         patch(p.uri, { id });
         media.push({ id, ...(p.alt.trim() ? { alt: p.alt.trim() } : {}) });
       }
-      await api("POST", "/communities/ug/posts", { body: body.trim(), media, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
+      await api("POST", "/communities/ug/posts", { body: body.trim(), media, shareable: canShare, ...(replyTo ? { replyToId: replyTo } : {}), ...(quoteOf ? { quoteOfId: quoteOf } : {}) });
       if (!replyTo) markPosted();
       router.back();
     } catch (e) {
@@ -139,7 +141,11 @@ function Compose() {
               style={({ pressed }) => ({ width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center", opacity: busy || photos.length >= MAX_POST_PHOTOS ? 0.4 : pressed ? 0.6 : 1 })}>
               <Icon name="photo" size={22} color={t.primary} />
             </Pressable>
-            <Text style={{ color: t.muted, fontSize: 13 }}>Visible to verified UG members only</Text>
+            <Pressable accessibilityRole="switch" accessibilityLabel="Can be shared outside UG by link" accessibilityState={{ checked: canShare, disabled: busy || !me?.allowSharing }}
+              disabled={busy || !me?.allowSharing} hitSlop={10} onPress={() => setShareable((s) => !s)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.6 : 1 })}>
+              <Icon name={canShare ? "link" : "lock"} size={13} color={me?.allowSharing ? t.primary : t.muted} />
+              <Text style={{ color: me?.allowSharing ? t.primary : t.muted, fontSize: 13, fontWeight: font.semibold }}>{canShare ? "UG members and people with the link" : "UG members only"}</Text>
+            </Pressable>
           </View>
           <Text accessibilityLabel={`${left} characters left`} style={{ color: left < 0 ? t.danger : left <= 20 ? t.gold : t.muted, fontSize: 14, fontWeight: font.bold }}>{left}</Text>
         </View>

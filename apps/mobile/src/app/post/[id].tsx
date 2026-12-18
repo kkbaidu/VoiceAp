@@ -58,6 +58,7 @@ function Thread() {
       <PostMenu
         post={menuOpen ? post : null}
         onClose={() => setMenuOpen(false)}
+        update={update}
         onHideAuthor={() => router.back()}
         onDeleted={() => router.back()}
       />

@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { splitEntities } from "@voiceap/shared";
+import { shareVoice } from "../lib/share";
 import { shownPost, type Post } from "../lib/types";
 import { timeAgo, useAuth } from "../lib/auth";
 import { font, useTheme } from "../lib/theme";
@@ -168,7 +169,7 @@ export const PostRow = memo(function PostRow({ post: item, onLike, onRevoice, on
           <Photos media={post.media} />
           <LinkCard link={post.link} />
           {post.kind === "quote" ? <QuotedCard quoted={post.quoted} /> : null}
-          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10, paddingRight: 24 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 10 }}>
             <Action
               icon="reply" label="Reply" value={plural(post.replyCount, "reply", "replies")} count={post.replyCount}
               onPress={() => router.push({ pathname: "/compose", params: { replyTo: post.id, replyHandle: a.handle } })}
@@ -184,11 +185,15 @@ export const PostRow = memo(function PostRow({ post: item, onLike, onRevoice, on
               value={plural(post.likeCount, "like", "likes")} count={post.likeCount} on={post.likedByViewer} color={t.like}
               onPress={() => onLike(post)}
             />
-            <Action
-              icon={post.bookmarkedByViewer ? "bookmarkFill" : "bookmark"} label={post.bookmarkedByViewer ? "Remove bookmark" : "Bookmark"}
-              on={post.bookmarkedByViewer} color={t.primary}
-              onPress={onBookmark ? () => onBookmark(post) : undefined}
-            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Action
+                icon={post.bookmarkedByViewer ? "bookmarkFill" : "bookmark"} label={post.bookmarkedByViewer ? "Remove bookmark" : "Bookmark"}
+                on={post.bookmarkedByViewer} color={t.primary}
+                onPress={onBookmark ? () => onBookmark(post) : undefined}
+              />
+              {/* Always takes its space, so buttons line up from row to row. */}
+              {post.canShare ? <Action icon="share" label="Share" onPress={() => shareVoice(post)} /> : <View style={{ width: 44 }} />}
+            </View>
           </View>
         </View>
       </View>

@@ -53,6 +53,8 @@ export interface Post {
   media: PostMedia[];
   /** Null when there is no link, or nothing to show for it yet. */
   link: PostLink | null;
+  /** Its author lets people outside read it through a shared link. */
+  canShare: boolean;
   /** On quotes: the quoted voice, or null if it was deleted or you can't see it. */
   quoted?: Post | null;
   /** On revoices: the original voice. */
@@ -68,6 +70,8 @@ export interface Page<T> {
 }
 
 export interface Me {
+  /** People may share your voices by link. */
+  allowSharing: boolean;
   id: string;
   email: string;
   handle: string;

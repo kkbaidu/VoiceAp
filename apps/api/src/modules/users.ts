@@ -20,7 +20,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
   app.get("/me", async (req) => {
     const userId = await ctx.requireUser(req);
     const [me] = await sql`
-      SELECT u.id, u.login_email AS email, ${profileColumns}
+      SELECT u.id, u.login_email AS email, p.allow_sharing AS "allowSharing", ${profileColumns}
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;
     return { data: me };
   });
@@ -31,6 +31,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
     const input = parse(updateProfileSchema, req.body);
     const set: Record<string, unknown> = {};
     if (input.displayName !== undefined) set.display_name = input.displayName;
+    if (input.allowSharing !== undefined) set.allow_sharing = input.allowSharing;
     if (input.bio !== undefined) set.bio = input.bio;
     if (input.programme !== undefined) set.programme = input.programme;
     if (input.hall !== undefined) set.hall = input.hall;
@@ -52,7 +53,7 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
     // The old photo is gone for good once the new one is saved.
     await removeFiles(ctx.storage, [...replaced]).catch((e) => req.log.error(e, "couldn't delete a replaced photo"));
     const [me] = await sql`
-      SELECT u.id, u.login_email AS email, ${profileColumns}
+      SELECT u.id, u.login_email AS email, p.allow_sharing AS "allowSharing", ${profileColumns}
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;
     return { data: me };
   });
