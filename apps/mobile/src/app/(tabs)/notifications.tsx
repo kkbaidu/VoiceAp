@@ -8,7 +8,7 @@ import { font, useTheme } from "../../lib/theme";
 import { Icon, type IconName } from "../../components/Icon";
 import { PushPrompt } from "../../components/PushPrompt";
 import { Avatar, Button, Screen } from "../../components/ui";
-import { appealResultText, dayMonth, decisionText, type Decision } from "../../lib/moderation";
+import { appealResultText, dayMonth, decisionText, reasonLabel, type Decision } from "../../lib/moderation";
 
 type Notification = {
   id: string;
@@ -16,8 +16,9 @@ type Notification = {
   createdAt: string;
   post: { id: string; body: string; mediaCount: number; replyToId: string | null } | null;
 } & (
-  | { type: SocialType; actor: { id: string; handle: string; displayName: string; avatarUrl: string | null }; moderation: null }
-  | { type: "moderation" | "appeal"; actor: null; moderation: Decision }
+  | { type: SocialType; actor: { id: string; handle: string; displayName: string; avatarUrl: string | null }; moderation: null; case: null }
+  | { type: "moderation" | "appeal"; actor: null; moderation: Decision; case: null }
+  | { type: "case"; actor: null; moderation: null; case: { id: string; reasons: string[] | null } }
 );
 
 type SocialType = "like" | "reply" | "follow" | "revoice" | "quote" | "mention";
@@ -64,7 +65,7 @@ export default function Notifications() {
   }
 
   const open = (n: Notification) => {
-    if (!n.actor) return; // moderator notices say it all
+    if (!n.actor) return; // moderator notices say it all, and case alerts open themselves
     if (n.type === "follow" || !n.post) router.push(`/profile/${n.actor.handle}`);
     else router.push(`/post/${n.post.id}`);
   };
@@ -97,7 +98,7 @@ export default function Notifications() {
           : error ? <View style={{ padding: 24, gap: 12 }}><Text style={{ color: t.muted, textAlign: "center" }}>{error}</Text><Button title="Try again" variant="outline" onPress={load} /></View>
           : <Text style={{ color: t.muted, fontSize: 15, lineHeight: 22, textAlign: "center", padding: 32 }}>{filter === "mentions" ? "When people @mention, reply to or quote you, you'll see it here." : "When people like, reply to, revoice or follow you, you'll see it here."}</Text>
         }
-        renderItem={({ item: n }) => !n.actor ? (
+        renderItem={({ item: n }) => n.type === "case" ? <CaseAlert n={n} /> : !n.actor ? (
           <ModerationNotice n={n} />
         ) : (
           <Pressable
@@ -126,8 +127,28 @@ export default function Notifications() {
   );
 }
 
+/** For moderators: an urgent case is waiting. It goes away once someone decides it. */
+function CaseAlert({ n }: { n: Extract<Notification, { type: "case" }> }) {
+  const t = useTheme();
+  const reasons = (n.case.reasons ?? []).map(reasonLabel).join(", ");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${n.read ? "" : "New. "}Urgent case to review. ${reasons}. ${timeAgo(n.createdAt)} ago`}
+      onPress={() => router.push(`/mod/${n.case.id}`)}
+      style={({ pressed }) => ({ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : n.read ? t.bg : t.tint })}
+    >
+      <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}><Icon name="shield" size={24} color={t.danger} /></View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>Urgent case to review · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
+        {reasons ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{reasons}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
 /** A moderator decision, or the result of an appeal against one. Decisions can be appealed for 30 days. */
-function ModerationNotice({ n }: { n: Extract<Notification, { actor: null }> }) {
+function ModerationNotice({ n }: { n: Extract<Notification, { type: "moderation" | "appeal" }> }) {
   const t = useTheme();
   const m = n.moderation;
   const isResult = n.type === "appeal";

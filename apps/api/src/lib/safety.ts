@@ -37,11 +37,15 @@ export const feedFilters = (sql: Sql, viewer: string, now: Date) =>
 /**
  * Whether a notification (`n`) should reach its recipient: nothing from people they blocked/muted (or who
  * blocked them) or whose account is closed, and nothing about voices that are gone or in communities they've left.
- * Moderation notices have no actor and always show, even about removed voices.
+ * Moderation notices have no actor and always show, even about removed voices. Alerts about cases are for
+ * people who are still moderators.
  */
 export const notificationShown = (sql: Sql, recipient: UserRef, now: Date) => sql`
   (n.actor_id IS NULL OR (${notBlocked(sql, recipient, sql`n.actor_id`)} AND ${notMutedAuthor(sql, recipient, now, sql`n.actor_id`)}
                           AND EXISTS (SELECT 1 FROM users au WHERE au.id = n.actor_id AND au.status = 'active')))
+  AND (n.type <> 'case' OR EXISTS (
+        SELECT 1 FROM memberships mm WHERE mm.user_id = ${recipient} AND mm.community_id = n.community_id AND mm.role IN ('moderator','admin')
+          AND mm.status = 'active' AND (mm.expires_at IS NULL OR mm.expires_at > ${now})))
   AND (n.type IN ('moderation','appeal') OR n.post_id IS NULL OR EXISTS (
         SELECT 1 FROM posts sp JOIN memberships m ON m.community_id = sp.community_id
         WHERE sp.id = n.post_id AND sp.deleted_at IS NULL AND sp.moderation_state = 'visible'

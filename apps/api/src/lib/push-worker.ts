@@ -8,13 +8,18 @@ const MAX_AGE_MS = 3_600_000;
 const QUIET_MS = 3_600_000;
 const RECEIPT_AFTER_MS = 15 * 60_000;
 const RECEIPT_KEEP_MS = 24 * 3_600_000;
+/**
+ * While an alert is unread, moderators get at most one buzz per slot, so nobody can flood their phones. Fixed
+ * slots, because "none in the last 10 minutes" would let a steady stream keep them silent.
+ */
+const CASE_SLOT_SECONDS = 600;
 const PREVIEW_LENGTH = 140;
 
-type Type = "like" | "reply" | "follow" | "revoice" | "quote" | "mention" | "moderation" | "appeal";
+type Type = "like" | "reply" | "follow" | "revoice" | "quote" | "mention" | "moderation" | "appeal" | "case";
 
 interface Row {
   id: string; type: Type; token: string; actor: string | null; handle: string | null; community: string | null;
-  post_id: string | null; body: string | null; media_count: number | null; previews: boolean; badge: number;
+  post_id: string | null; case_id: string | null; body: string | null; media_count: number | null; previews: boolean; badge: number;
 }
 
 const SOCIAL: Partial<Record<Type, string>> = {
@@ -29,6 +34,10 @@ function message(r: Row): PushMessage {
     // Never say what it's about: other people may see the lock screen.
     return { ...base, data, title: `Notice from ${r.community ?? "VoiceAp"} moderators`,
       body: r.type === "appeal" ? "Your appeal has been reviewed. Open VoiceAp to see the result." : "Open VoiceAp to read it." };
+  }
+  if (r.type === "case") {
+    data.caseId = r.case_id!;
+    return { ...base, data, priority: "high", title: `Urgent ${r.community ?? "VoiceAp"} case`, body: "Open VoiceAp to review it." };
   }
   if (r.type === "follow") data.handle = r.handle!;
   else if (r.post_id) data.postId = r.post_id;
@@ -51,7 +60,7 @@ export async function sendPushes(sql: Sql, push: PushSender, now: Date): Promise
   const recipient = sql`n.recipient_id`;
   const rows = await sql<Row[]>`
     SELECT n.id, n.type, d.push_token AS token, pr.display_name AS actor, pr.handle, c.short_name AS community,
-           n.post_id, p.body, p.media_count, COALESCE(np.previews, true) AS previews,
+           n.post_id, n.case_id, p.body, p.media_count, COALESCE(np.previews, true) AS previews,
            (SELECT count(*)::int FROM notifications n2 WHERE n2.recipient_id = n.recipient_id AND n2.read_at IS NULL) AS badge
     FROM notifications n
     JOIN users u ON u.id = n.recipient_id AND u.status = 'active'
@@ -70,6 +79,10 @@ export async function sendPushes(sql: Sql, push: PushSender, now: Date): Promise
       AND (n.type NOT IN ('like','revoice') OR NOT EXISTS (
             SELECT 1 FROM notifications e WHERE e.post_id = n.post_id AND e.type = n.type AND e.recipient_id = n.recipient_id
               AND e.id < n.id AND e.created_at > n.created_at - make_interval(secs => ${QUIET_MS / 1000})))
+      AND (n.type <> 'case' OR NOT EXISTS (
+            SELECT 1 FROM notifications e WHERE e.type = 'case' AND e.recipient_id = n.recipient_id AND e.community_id = n.community_id
+              AND e.read_at IS NULL AND e.id < n.id
+              AND floor(extract(epoch FROM e.created_at) / ${CASE_SLOT_SECONDS}) = floor(extract(epoch FROM n.created_at) / ${CASE_SLOT_SECONDS})))
     ORDER BY n.id`;
   if (!rows.length) return 0;
 

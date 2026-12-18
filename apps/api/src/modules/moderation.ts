@@ -107,7 +107,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
     const severity = SEVERITY[input.reason]!;
     const now = ctx.now();
     await sql.begin(async (tx) => {
-      const caseId = await openCase(tx, { communityId: community.id, targetType: input.targetType, targetId: input.targetId, targetUserId, severity, now });
+      const caseId = await openCase(tx, { communityId: community.id, targetType: input.targetType, targetId: input.targetId, targetUserId, severity, reporterId: userId, now });
       const inserted = await tx`
         INSERT INTO reports (id, reporter_id, community_id, case_id, target_type, target_id, reason, details, created_at)
         VALUES (${newId()}, ${userId}, ${community.id}, ${caseId}, ${input.targetType}, ${input.targetId}, ${input.reason},
@@ -248,6 +248,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
       }
 
       await tx`UPDATE moderation_cases SET status = 'resolved', resolved_at = ${now}, resolved_by = ${userId} WHERE id = ${id}`;
+      await tx`DELETE FROM notifications WHERE case_id = ${id}`; // nothing left to look at
       if (input.action !== "no_action") {
         await notifyModeration(tx, {
           recipientId: c.target_user_id, communityId: c.community_id,

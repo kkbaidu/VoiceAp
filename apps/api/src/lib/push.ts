@@ -8,6 +8,8 @@ export interface PushMessage {
   badge: number;
   sound: "default";
   channelId: "default";
+  /** "high" wakes a sleeping Android phone. Only for things that can't wait. */
+  priority?: "high";
 }
 
 /** `gone` means the app was removed or pushes were revoked, so the token must be forgotten. */

@@ -20,3 +20,4 @@ An ADR captures **one** important decision: the context, the choice, and its con
 | [0014](0014-postgres-js-and-sql-migrations.md) | Plain SQL with postgres.js and hand-written migrations (no ORM) | Accepted |
 | [0015](0015-auto-hide-on-severe-reports.md) | Hide a voice on one severe report; moderators decide everything else | Accepted |
 | [0016](0016-word-check-asks-a-moderator.md) | Check new voices by their words, and only ask a moderator to look | Accepted |
+| [0017](0017-alert-moderators-to-urgent-cases.md) | Alert every moderator when a case becomes urgent | Accepted |

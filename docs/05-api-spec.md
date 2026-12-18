@@ -110,7 +110,7 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 ### 2.8 Notifications
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal, read, createdAt, actor, post }`. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
+| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal\|case, read, createdAt, actor, post, case }`. `case` (`{ id, reasons }`) is an urgent case alert, for moderators only. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
 | POST | `/notifications/read` | Mark read: `{ upToId? }`, all if omitted → 204. **Built** |
 | GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s while open, and when a push arrives) |
 | POST | `/me/devices` | `{ pushToken, platform: ios\|android }` → 204. Called each time the app opens. Tied to the login session: signing out stops pushes, and a phone belongs to whoever signed in on it last. **Built** |

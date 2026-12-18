@@ -65,10 +65,11 @@ export const setAppBadge = (count: number) => { N?.setBadgeCountAsync(count).cat
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const HANDLE = /^\w{1,30}$/;
-export type PushTarget = `/post/${string}` | `/profile/${string}` | "/notifications";
+export type PushTarget = `/post/${string}` | `/profile/${string}` | `/mod/${string}` | "/notifications";
 
 /** Where a tapped notification leads. Anything unexpected opens the list. */
 export function pushTarget(data: Record<string, unknown> | null | undefined): PushTarget {
+  if (typeof data?.caseId === "string" && UUID.test(data.caseId)) return `/mod/${data.caseId}`;
   if (typeof data?.postId === "string" && UUID.test(data.postId)) return `/post/${data.postId}`;
   if (typeof data?.handle === "string" && HANDLE.test(data.handle)) return `/profile/${data.handle}`;
   return "/notifications";
