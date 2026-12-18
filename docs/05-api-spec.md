@@ -110,7 +110,7 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 ### 2.8 Notifications
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal\|case, read, createdAt, actor, post, case }`. `case` (`{ id, reasons }`) is an urgent case alert, for moderators only. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
+| GET | `/notifications?filter=all\|mentions` | List, newest first: `{ id, type: like\|reply\|follow\|revoice\|quote\|mention\|moderation\|appeal\|case, read, createdAt, actor, post, case }`. `case` (`{ id, overdue, reasons }`) is an urgent case alert, for moderators only. **Built:** ungrouped; `mentions` = mentions, replies and quotes; hides voices that were deleted or hidden |
 | POST | `/notifications/read` | Mark read: `{ upToId? }`, all if omitted → 204. **Built** |
 | GET | `/notifications/unread-count` | Badge: `{ data: { count } }`. **Built** (the app polls every 30 s while open, and when a push arrives) |
 | POST | `/me/devices` | `{ pushToken, platform: ios\|android }` → 204. Called each time the app opens. Tied to the login session: signing out stops pushes, and a phone belongs to whoever signed in on it last. **Built** |
@@ -124,8 +124,8 @@ Image links (`avatarUrl`, `bannerUrl`, `media[].url`, `media[].fullUrl`) are rel
 | Method | Path | Description | Who |
 |--------|------|-------------|-----|
 | POST | `/reports` | `{ targetType: post\|user, targetId, reason, details?, community? }`; reasons and severities in `REPORT_REASONS` (shared). Severity-5 reports hide the voice at once ([ADR-0015](adr/0015-auto-hide-on-severe-reports.md)). 20 per hour. **Built** | Any member |
-| GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. `flags` lists what the automatic check found (`reason`, `matched`); they aren't counted in `reportCount`. **Built** | Moderators |
-| GET | `/mod/cases/{id}` | Case detail: content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
+| GET | `/communities/{slug}/mod/cases?status=open\|resolved` | Moderation queue, most severe then oldest first. `flags` lists what the automatic check found (`reason`, `matched`); they aren't counted in `reportCount`. `overdue` = urgent and undecided for an hour; `looking` = other moderators with it open now. **Built** | Moderators |
+| GET | `/mod/cases/{id}` | Case detail; also marks you as looking at it for 3 minutes. Content (even hidden), reports (reporters anonymous), author history (strikes, past decisions), rules. **Built** | Moderators |
 | POST | `/mod/cases/{id}/actions` | `{ action: no_action\|remove\|warn\|suspend\|ban, rule?, userMessage?, note?, suspensionHours?: 24\|72\|168, removePhotos? }`. A rule is required except for `no_action`. On account cases `removePhotos` lists the ids from `target.photos` to take down; `remove` needs at least one. 422 if the person has changed the photo since. The author gets a `moderation` notification. **Built** | Moderators |
 | GET / POST | `/communities/{slug}/mod/terms` | Words moderators want to hear about. `POST { phrase, reason }`; the same word again changes its reason. 500 at most. **Built** | Moderators |
 | DELETE | `/communities/{slug}/mod/terms/{id}` | Stop watching a word. **Built** | Moderators |

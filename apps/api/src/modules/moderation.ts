@@ -4,7 +4,7 @@ import { REPORT_REASONS, modActionSchema, reportSchema } from "@voiceap/shared";
 import type { Ctx } from "../app.js";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError, notFound } from "../lib/errors.js";
-import { openCase } from "../lib/cases.js";
+import { LOOKING_MS, OVERDUE_MS, openCase } from "../lib/cases.js";
 import { newId } from "../lib/ids.js";
 import { getCommunity, requireMember, type CommunityRow } from "../lib/membership.js";
 import { mediaJson, removedMediaJson, signMediaLinks } from "../lib/media.js";
@@ -42,8 +42,14 @@ const targetJson = (sql: Sql) => sql`
               'id', p.id, 'body', p.body, 'media', ${mediaJson(sql)}, 'link', ${linkJson(sql)}, 'createdAt', p.created_at, 'state',
               CASE WHEN p.deleted_at IS NOT NULL THEN 'deleted' ELSE p.moderation_state END) END)`;
 
-const caseColumns = (sql: Sql) => sql`
+const caseColumns = (sql: Sql, viewer: string, now: Date) => sql`
   mc.id, mc.status, mc.severity, mc.report_count AS "reportCount", mc.auto_hidden AS "autoHidden",
+  mc.status = 'open' AND COALESCE(mc.urgent_at <= ${new Date(now.getTime() - OVERDUE_MS)}, false) AS overdue,
+  -- Other moderators with it open now. Not shown to the person the case is about.
+  (SELECT COALESCE(json_agg(json_build_object('handle', vp.handle, 'displayName', vp.display_name) ORDER BY v.seen_at DESC), '[]')
+     FROM case_viewers v JOIN profiles vp ON vp.user_id = v.user_id
+     WHERE v.case_id = mc.id AND v.user_id <> ${viewer} AND mc.target_user_id <> ${viewer} AND mc.status = 'open'
+       AND v.seen_at > ${new Date(now.getTime() - LOOKING_MS)}) AS looking,
   mc.opened_at AS "openedAt", mc.resolved_at AS "resolvedAt",
   ${targetJson(sql)} AS target,
   (SELECT json_agg(json_build_object('reason', x.reason, 'count', x.n) ORDER BY x.n DESC, x.reason)
@@ -132,7 +138,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
     await requireModerator(sql, userId, community, ctx.now());
     const { status } = parse(z.object({ status: z.enum(["open", "resolved"]).default("open") }), req.query);
     const rows = await sql`
-      SELECT ${caseColumns(sql)} ${caseFrom(sql)}
+      SELECT ${caseColumns(sql, userId, ctx.now())} ${caseFrom(sql)}
       WHERE mc.community_id = ${community.id} AND mc.status = ${status}
       ${status === "open" ? sql`ORDER BY mc.severity DESC, mc.opened_at ASC` : sql`ORDER BY mc.resolved_at DESC`}
       LIMIT 100`;
@@ -155,9 +161,13 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
     const { id } = parse(idParams, req.params);
     const c = await loadCaseForModerator(userId, id);
     const now = ctx.now();
+    if (c.status === "open" && c.target_user_id !== userId) {
+      await sql`INSERT INTO case_viewers (case_id, user_id, seen_at) VALUES (${id}, ${userId}, ${now})
+                ON CONFLICT (case_id, user_id) DO UPDATE SET seen_at = EXCLUDED.seen_at`;
+    }
     const strikeSince = new Date(now.getTime() - STRIKE_MONTHS * 30 * 86_400_000);
     const [detail] = await sql`
-      SELECT ${caseColumns(sql)},
+      SELECT ${caseColumns(sql, userId, ctx.now())},
         (SELECT COALESCE(json_agg(json_build_object('reason', r.reason, 'details', r.details, 'createdAt', r.created_at) ORDER BY r.created_at), '[]')
            FROM reports r WHERE r.case_id = mc.id) AS reports,
         (SELECT COALESCE(json_agg(json_build_object('action', a.action, 'rule', ru.position, 'note', a.note, 'userMessage', a.user_message, 'createdAt', a.created_at,
@@ -249,6 +259,7 @@ export function moderationRoutes(app: FastifyInstance, ctx: Ctx) {
 
       await tx`UPDATE moderation_cases SET status = 'resolved', resolved_at = ${now}, resolved_by = ${userId} WHERE id = ${id}`;
       await tx`DELETE FROM notifications WHERE case_id = ${id}`; // nothing left to look at
+      await tx`DELETE FROM case_viewers WHERE case_id = ${id}`;
       if (input.action !== "no_action") {
         await notifyModeration(tx, {
           recipientId: c.target_user_id, communityId: c.community_id,

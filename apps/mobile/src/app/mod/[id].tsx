@@ -4,7 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { MOD_ACTIONS, SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shared";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { actionLabel, photoNames, priority, reasonLabel, reportsLabel, type CaseDetail } from "../../lib/moderation";
+import { actionLabel, lookingLabel, photoNames, priority, reasonLabel, reportsLabel, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
@@ -48,9 +48,13 @@ function CaseScreen() {
   const [busy, setBusy] = useState(false);
 
   useFocusEffect(useCallback(() => {
-    api<{ data: CaseDetail }>("GET", `/mod/cases/${id}`)
+    // Asking again each minute tells other moderators we're still here, and shows if one of them decided it.
+    const load = (first: boolean) => api<{ data: CaseDetail }>("GET", `/mod/cases/${id}`)
       .then((r) => setC(r.data))
-      .catch((e) => setLoadError(e instanceof ApiError ? e.message : "Couldn't load this case."));
+      .catch((e) => { if (first) setLoadError(e instanceof ApiError ? e.message : "Couldn't load this case."); });
+    load(true);
+    const timer = setInterval(() => load(false), 60_000);
+    return () => clearInterval(timer);
   }, [id]));
 
   if (loadError) return <Screen><PageHeader title="Case" back={<BackButton />} /><Text style={{ color: t.muted, padding: 24, textAlign: "center" }}>{loadError}</Text></Screen>;
@@ -96,8 +100,9 @@ function CaseScreen() {
       <ScrollView contentContainerStyle={{ paddingBottom: 60 }} keyboardShouldPersistTaps="handled">
         <View style={{ padding: 16, gap: 10, borderBottomWidth: 1, borderBottomColor: t.line }}>
           <Text style={{ color: pr.urgent ? t.danger : t.muted, fontSize: 13, fontWeight: font.heavy }}>
-            {pr.label.toUpperCase()} · {(c.reportCount ? reportsLabel(c.reportCount) : "Found automatically").toUpperCase()} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO
+            {pr.label.toUpperCase()} · {(c.reportCount ? reportsLabel(c.reportCount) : "Found automatically").toUpperCase()} · OPENED {timeAgo(c.openedAt).toUpperCase()} AGO{c.overdue ? " · OVERDUE" : ""}
           </Text>
+          {c.looking.length ? <Note>{lookingLabel(c.looking)}. Check with them before you decide.</Note> : null}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Avatar name={c.target.user.displayName} seed={c.target.user.id} url={c.target.user.avatarUrl} size={40} />
             <View>

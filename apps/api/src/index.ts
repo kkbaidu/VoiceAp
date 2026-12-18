@@ -5,6 +5,7 @@ import { smtpMailer } from "./lib/mailer.js";
 import { sweepRemovedPhotos, sweepUnusedMedia } from "./lib/media.js";
 import { eraseClosedAccounts } from "./lib/accounts.js";
 import { sweepAttempts } from "./lib/password-guard.js";
+import { remindOverdueCases } from "./lib/cases.js";
 import { eraseDeletedVoices } from "./lib/erase.js";
 import { fetchLinks, sweepLinks } from "./lib/links.js";
 import { webFetcher } from "./lib/web.js";
@@ -22,7 +23,10 @@ const sweep = () => Promise.all([sweepUnusedMedia(sql, storage, new Date()), swe
 const sweepTimer = setInterval(sweep, 3_600_000);
 void sweep();
 
-const stopJobs = [every(2_000, () => fetchLinks({ sql, storage, web }, new Date()), (e) => app.log.error(e, "link previews failed"))];
+const stopJobs = [
+  every(60_000, () => remindOverdueCases(sql, new Date()), (e) => app.log.error(e, "case reminders failed")),
+  every(2_000, () => fetchLinks({ sql, storage, web }, new Date()), (e) => app.log.error(e, "link previews failed")),
+];
 if (config.PUSH_PROVIDER === "expo") {
   const push = expoPush(config.EXPO_ACCESS_TOKEN);
   stopJobs.push(

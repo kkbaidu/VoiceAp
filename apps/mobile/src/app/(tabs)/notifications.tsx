@@ -18,7 +18,7 @@ type Notification = {
 } & (
   | { type: SocialType; actor: { id: string; handle: string; displayName: string; avatarUrl: string | null }; moderation: null; case: null }
   | { type: "moderation" | "appeal"; actor: null; moderation: Decision; case: null }
-  | { type: "case"; actor: null; moderation: null; case: { id: string; reasons: string[] | null } }
+  | { type: "case"; actor: null; moderation: null; case: { id: string; overdue: boolean; reasons: string[] | null } }
 );
 
 type SocialType = "like" | "reply" | "follow" | "revoice" | "quote" | "mention";
@@ -130,17 +130,18 @@ export default function Notifications() {
 /** For moderators: an urgent case is waiting. It goes away once someone decides it. */
 function CaseAlert({ n }: { n: Extract<Notification, { type: "case" }> }) {
   const t = useTheme();
+  const title = n.case.overdue ? "Overdue case to review" : "Urgent case to review";
   const reasons = (n.case.reasons ?? []).map(reasonLabel).join(", ");
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${n.read ? "" : "New. "}Urgent case to review. ${reasons}. ${timeAgo(n.createdAt)} ago`}
+      accessibilityLabel={`${n.read ? "" : "New. "}${title}. ${reasons}. ${timeAgo(n.createdAt)} ago`}
       onPress={() => router.push(`/mod/${n.case.id}`)}
       style={({ pressed }) => ({ flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : n.read ? t.bg : t.tint })}
     >
       <View style={{ width: 42, alignItems: "flex-end", paddingTop: 2 }}><Icon name="shield" size={24} color={t.danger} /></View>
       <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-        <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>Urgent case to review · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
+        <Text style={{ color: t.ink, fontSize: 15, fontWeight: font.heavy }}>{title} · <Text style={{ color: t.muted, fontWeight: font.regular }}>{timeAgo(n.createdAt)}</Text></Text>
         {reasons ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21 }}>{reasons}</Text> : null}
       </View>
     </Pressable>

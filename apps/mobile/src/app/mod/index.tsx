@@ -3,7 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } fr
 import { router, useFocusEffect } from "expo-router";
 import { api, ApiError } from "../../lib/api";
 import { timeAgo } from "../../lib/auth";
-import { ACTION_LABEL, actionLabel, caseSources, priority, type AppealSummary, type CaseSummary } from "../../lib/moderation";
+import { ACTION_LABEL, actionLabel, caseSources, lookingLabel, priority, type AppealSummary, type CaseSummary } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { MembersOnly } from "../../components/Guard";
 import { PageHeader } from "../../components/ListRow";
@@ -100,7 +100,7 @@ function Queue() {
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${pr.label}. ${c.target.type === "post" ? "Voice" : "Account"} by @${c.target.user.handle}. ${caseSources(c)}`}
+              accessibilityLabel={`${pr.label}. ${c.overdue ? "Overdue. " : ""}${c.target.type === "post" ? "Voice" : "Account"} by @${c.target.user.handle}. ${caseSources(c)}${c.looking.length ? `. ${lookingLabel(c.looking)}` : ""}`}
               onPress={() => router.push(`/mod/${c.id}`)}
               style={({ pressed }) => ({ paddingHorizontal: 16, paddingVertical: 14, gap: 6, borderBottomWidth: 1, borderBottomColor: t.line, backgroundColor: pressed ? t.surface : t.bg })}
             >
@@ -108,6 +108,7 @@ function Queue() {
                 <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: pr.urgent ? t.danger : c.severity >= 3 ? t.note : t.surface }}>
                   <Text style={{ color: pr.urgent ? "#FFFFFF" : c.severity >= 3 ? t.noteInk : t.muted, fontSize: 12, fontWeight: font.heavy }}>{pr.label}</Text>
                 </View>
+                {c.overdue ? <Text style={{ color: t.danger, fontSize: 12, fontWeight: font.heavy }}>Overdue</Text> : null}
                 {c.autoHidden && c.status === "open" ? <Text style={{ color: t.muted, fontSize: 12 }}>Hidden until reviewed</Text> : null}
                 <Text style={{ color: t.muted, fontSize: 13, marginLeft: "auto" }}>{timeAgo(c.status === "open" ? c.openedAt : c.resolvedAt ?? c.openedAt)}</Text>
               </View>
@@ -119,6 +120,7 @@ function Queue() {
                 {caseSources(c)}
                 {c.status === "resolved" && c.target.post ? ` · ${c.target.post.state === "removed" ? ACTION_LABEL.remove : "Voice " + c.target.post.state}` : ""}
               </Text>
+              {c.looking.length ? <Text style={{ color: t.primary, fontSize: 13, fontWeight: font.semibold }}>{lookingLabel(c.looking)}</Text> : null}
             </Pressable>
           );
         }}

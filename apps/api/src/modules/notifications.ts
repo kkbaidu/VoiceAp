@@ -30,7 +30,8 @@ export function notificationRoutes(app: FastifyInstance, ctx: Ctx) {
                'canAppeal', ap.id IS NULL AND a.created_at + make_interval(days => ${APPEAL_WINDOW_DAYS}) > ${ctx.now()},
                'appeal', CASE WHEN ap.id IS NULL THEN NULL ELSE json_build_object(
                            'id', ap.id, 'status', ap.status, 'message', ap.user_message, 'decidedAt', ap.decided_at) END) END AS moderation,
-             CASE WHEN n.case_id IS NULL THEN NULL ELSE json_build_object('id', n.case_id, 'reasons', (
+             CASE WHEN n.case_id IS NULL THEN NULL ELSE json_build_object('id', n.case_id,
+               'overdue', (SELECT mc.reminder_count > 0 FROM moderation_cases mc WHERE mc.id = n.case_id), 'reasons', (
                SELECT json_agg(x.reason ORDER BY x.reason) FROM (SELECT reason FROM reports WHERE case_id = n.case_id
                                                                  UNION SELECT reason FROM screening_flags WHERE case_id = n.case_id) x)) END AS "case",
              c.slug AS "communitySlug"

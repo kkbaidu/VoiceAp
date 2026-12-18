@@ -19,7 +19,7 @@ type Type = "like" | "reply" | "follow" | "revoice" | "quote" | "mention" | "mod
 
 interface Row {
   id: string; type: Type; token: string; actor: string | null; handle: string | null; community: string | null;
-  post_id: string | null; case_id: string | null; body: string | null; media_count: number | null; previews: boolean; badge: number;
+  post_id: string | null; case_id: string | null; reminder: boolean; body: string | null; media_count: number | null; previews: boolean; badge: number;
 }
 
 const SOCIAL: Partial<Record<Type, string>> = {
@@ -37,7 +37,8 @@ function message(r: Row): PushMessage {
   }
   if (r.type === "case") {
     data.caseId = r.case_id!;
-    return { ...base, data, priority: "high", title: `Urgent ${r.community ?? "VoiceAp"} case`, body: "Open VoiceAp to review it." };
+    return { ...base, data, priority: "high", title: `${r.reminder ? "Overdue" : "Urgent"} ${r.community ?? "VoiceAp"} case`,
+      body: r.reminder ? "Nobody has decided it yet. Open VoiceAp to review it." : "Open VoiceAp to review it." };
   }
   if (r.type === "follow") data.handle = r.handle!;
   else if (r.post_id) data.postId = r.post_id;
@@ -60,7 +61,7 @@ export async function sendPushes(sql: Sql, push: PushSender, now: Date): Promise
   const recipient = sql`n.recipient_id`;
   const rows = await sql<Row[]>`
     SELECT n.id, n.type, d.push_token AS token, pr.display_name AS actor, pr.handle, c.short_name AS community,
-           n.post_id, n.case_id, p.body, p.media_count, COALESCE(np.previews, true) AS previews,
+           n.post_id, n.case_id, COALESCE(mc.reminder_count > 0, false) AS reminder, p.body, p.media_count, COALESCE(np.previews, true) AS previews,
            (SELECT count(*)::int FROM notifications n2 WHERE n2.recipient_id = n.recipient_id AND n2.read_at IS NULL) AS badge
     FROM notifications n
     JOIN users u ON u.id = n.recipient_id AND u.status = 'active'
@@ -69,6 +70,7 @@ export async function sendPushes(sql: Sql, push: PushSender, now: Date): Promise
     LEFT JOIN notification_prefs np ON np.user_id = n.recipient_id
     LEFT JOIN profiles pr ON pr.user_id = n.actor_id
     LEFT JOIN posts p ON p.id = n.post_id
+    LEFT JOIN moderation_cases mc ON mc.id = n.case_id
     LEFT JOIN communities c ON c.id = n.community_id
     WHERE n.id IN ${sql(claimed.map((c) => c.id))}
       AND n.read_at IS NULL AND n.created_at > ${new Date(now.getTime() - MAX_AGE_MS)}

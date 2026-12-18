@@ -21,6 +21,10 @@ export interface CaseSummary {
   severity: number;
   reportCount: number;
   autoHidden: boolean;
+  /** Urgent, and not decided within an hour. */
+  overdue: boolean;
+  /** Other moderators who have it open now. */
+  looking: { handle: string; displayName: string }[];
   openedAt: string;
   resolvedAt: string | null;
   target: CaseTarget;
@@ -48,6 +52,12 @@ export function caseSources(c: Pick<CaseSummary, "reportCount" | "reasons" | "fl
     c.reportCount ? `${reportsLabel(c.reportCount)}: ${list(c.reasons ?? [])}` : null,
     c.flags.length ? `Found automatically: ${list(c.flags)}` : null,
   ].filter(Boolean).join(" · ");
+}
+/** "Kofi Mensah is looking at this", or null. */
+export function lookingLabel(looking: CaseSummary["looking"]): string | null {
+  if (!looking.length) return null;
+  const [first, ...rest] = looking;
+  return rest.length ? `${first!.displayName} and ${rest.length} more are looking at this` : `${first!.displayName} is looking at this`;
 }
 export const reportsLabel = (n: number) => `${n} ${n === 1 ? "report" : "reports"}`;
 
