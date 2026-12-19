@@ -39,7 +39,7 @@ const NOT = "(?<!dont )(?<!do not )(?<!never )";
  * catching things, but everyday talk ("this exam will kill me") should pass: see test/screening.test.ts.
  * Local slurs belong in the list moderators keep in the app, chosen by people who know how they're used.
  */
-const PHRASES: Record<Exclude<ScreenReason, "other">, string[]> = {
+const PHRASES: Record<Exclude<ScreenReason, "other" | "graphic">, string[]> = {
   self_harm: [
     "(?:kill|killing) myself", "(?:end|ending) my (?:own )?life", "(?:take|taking) my (?:own )?life",
     "i (?:really |just |honestly )?(?:want to|wanna|wan) die(?! laughing| of| for| from| with)",

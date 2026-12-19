@@ -2,7 +2,7 @@
  * The web page for moderators (ADR-0019), in plain DOM code. The server bundles it as /moderate/app.js.
  * Everything people wrote goes in as text, never as HTML; the page's security policy blocks the rest.
  */
-import {
+import { CHECK_NOTE,
   HOURS_LABEL, SCREEN_REASONS, SUSPENSION_HOURS, actionLabel, agoText, caseSources, choiceLabel, choicesFor, confirmAppeal, confirmDecision,
   decisionInput, decisionProblem, lookingLabel, postStateLabel, priority, reasonLabel, reportsLabel, stepLabel, stepReason, suggestionFor, timeAgo,
   type AppealSummary, type CaseDetail, type CaseSummary, type DecisionDraft, type PostLink, type PostMedia, type ProfilePhoto, type ScreenReason,
@@ -409,8 +409,8 @@ function caseInfo(c: CaseDetail): Node[] {
     c.status === "open" && [...c.flags, ...c.reports].some((x) => x.reason === "self_harm") &&
       h("p", { class: "note" }, "Someone may be at risk. They need help, not a penalty. If it looks real, get a person who can reach them, such as their hall tutor or UG Counselling."),
     c.flags.length > 0 && section("Found automatically",
-      h("ul", { class: "items" }, ...c.flags.map((f) => h("li", {}, h("strong", {}, reasonLabel(f.reason)), f.matched && h("div", {}, f.matched)))),
-      h("p", { class: "muted" }, "The check only compares words. It can't tell a joke or a quote from the real thing, so read the voice first.")),
+      h("ul", { class: "items" }, ...c.flags.map((f) => h("li", {}, h("strong", {}, reasonLabel(f.reason)), f.matched && h("div", { class: "wrap" }, f.matched)))),
+      h("p", { class: "muted" }, CHECK_NOTE)),
     c.reportCount > 0 && section("Reports",
       h("ul", { class: "items" }, ...c.reports.map((r) => h("li", {}, h("strong", {}, reasonLabel(r.reason)), " ", h("span", { class: "muted" }, "· ", time(r.createdAt)),
         r.details && h("div", { class: "wrap" }, `"${r.details}"`)))),

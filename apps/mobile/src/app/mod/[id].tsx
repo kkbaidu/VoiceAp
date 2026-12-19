@@ -3,7 +3,7 @@ import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SUSPENSION_HOURS, modActionSchema, type ModAction } from "@voiceap/shared";
 import { api, ApiError } from "../../lib/api";
-import { HOURS_LABEL, actionLabel, agoText, choiceLabel, choicesFor, confirmDecision, decisionInput, decisionProblem, lookingLabel, postStateLabel, priority, reasonLabel, reportsLabel, stepLabel, stepReason, suggestionFor, type CaseDetail } from "../../lib/moderation";
+import { CHECK_NOTE, HOURS_LABEL, actionLabel, agoText, choiceLabel, choicesFor, confirmDecision, decisionInput, decisionProblem, lookingLabel, postStateLabel, priority, reasonLabel, reportsLabel, stepLabel, stepReason, suggestionFor, type CaseDetail } from "../../lib/moderation";
 import { font, useTheme } from "../../lib/theme";
 import { ModeratorsOnly } from "../../components/ModeratorsOnly";
 import { PageHeader, SectionTitle } from "../../components/ListRow";
@@ -124,7 +124,7 @@ function CaseScreen() {
                 {f.matched ? <Text style={{ color: t.ink, fontSize: 15, lineHeight: 21, marginTop: 4 }}>{f.matched}</Text> : null}
               </View>
             ))}
-            <Text style={{ color: t.muted, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingTop: 8 }}>The check only compares words. It can't tell a joke or a quote from the real thing, so read the voice first.</Text>
+            <Text style={{ color: t.muted, fontSize: 13, lineHeight: 18, paddingHorizontal: 16, paddingTop: 8 }}>{CHECK_NOTE}</Text>
           </>
         ) : null}
 

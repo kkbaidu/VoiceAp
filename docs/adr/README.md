@@ -27,3 +27,4 @@ An ADR captures **one** important decision: the context, the choice, and its con
 | [0021](0021-email-through-resend.md) | Send email through Resend | Accepted |
 | [0022](0022-confirm-phones-for-moderator-tools.md) | Confirm a phone before moderator tools open on it | Accepted |
 | [0023](0023-private-bucket-for-photos.md) | Keep photos in a private bucket, served by the API | Accepted |
+| [0024](0024-scan-photos-ask-a-moderator.md) | Scan photos for nudity and violence, and ask a moderator to look | Accepted |

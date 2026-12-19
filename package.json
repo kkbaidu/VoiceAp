@@ -15,6 +15,7 @@
     "test": "pnpm -r test",
     "mobile": "pnpm --filter @voiceap/mobile start",
     "mod:role": "pnpm --filter @voiceap/api mod:role",
+    "scan:test": "pnpm --filter @voiceap/api scan:test",
     "storage:test": "pnpm --filter @voiceap/api storage:test",
     "mail:test": "pnpm --filter @voiceap/api mail:test"
   }

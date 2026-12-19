@@ -23,4 +23,4 @@ Photos were on the API's own disk. Many hosts wipe that disk on every update, an
 - **Keep file versioning off.** With it on, Amazon S3 keeps old copies of deleted photos, which breaks our promise to erase them.
 - On Amazon S3 the key needs permission to list the bucket; without it, a missing photo looks like a refusal.
 - Photos already on a disk aren't moved. There are none to move before launch.
-- **Nothing scans photos yet** (docs/08).
+- Nudity and violence are scanned since [ADR-0024](0024-scan-photos-ask-a-moderator.md); known child abuse images aren't matched yet.

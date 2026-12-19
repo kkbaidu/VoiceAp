@@ -24,6 +24,9 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: optional,
   /** Folder for uploaded photos (development). */
   MEDIA_DIR: z.string().min(1).default("./var/media"),
+  /** "openai" has new photos checked for nudity and violence by OpenAI. "off" sends photos nowhere. */
+  PHOTO_SCAN: z.enum(["off", "openai"]).default("off"),
+  OPENAI_API_KEY: optional,
   /** "expo" sends push notifications through Expo's service. "off" keeps everything on this server. */
   PUSH_PROVIDER: z.enum(["off", "expo"]).default("off"),
   /** Only needed if "enhanced push security" is on in the Expo account. */
@@ -39,7 +42,8 @@ const schema = z.object({
   /** With Resend, the domain must be verified there. */
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
 }).refine((c) => c.MAIL_PROVIDER !== "resend" || c.RESEND_API_KEY, { path: ["RESEND_API_KEY"], message: "needed when MAIL_PROVIDER is resend" })
-  .refine((c) => c.STORAGE_PROVIDER !== "s3" || s3Options(c), { path: ["STORAGE_PROVIDER"], message: "s3 needs S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY" });
+  .refine((c) => c.STORAGE_PROVIDER !== "s3" || s3Options(c), { path: ["STORAGE_PROVIDER"], message: "s3 needs S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY" })
+  .refine((c) => c.PHOTO_SCAN !== "openai" || c.OPENAI_API_KEY, { path: ["OPENAI_API_KEY"], message: "needed when PHOTO_SCAN is openai" });
 
 export type Config = z.infer<typeof schema>;
 

@@ -26,6 +26,8 @@ export const config: Config = {
   S3_BUCKET: undefined,
   S3_ACCESS_KEY_ID: undefined,
   S3_SECRET_ACCESS_KEY: undefined,
+  PHOTO_SCAN: "off",
+  OPENAI_API_KEY: undefined,
   PUSH_PROVIDER: "off",
   EXPO_ACCESS_TOKEN: undefined,
   PUBLIC_URL: "https://voiceap.example",

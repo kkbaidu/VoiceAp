@@ -13,6 +13,8 @@ import { fetchLinks, sweepLinks } from "./lib/links.js";
 import { webFetcher } from "./lib/web.js";
 import { expoPush } from "./lib/push.js";
 import { checkPushReceipts, every, sendPushes } from "./lib/push-worker.js";
+import { openaiScanner } from "./lib/openai.js";
+import { scanPhotos } from "./lib/photo-scan.js";
 import { deleteFiles } from "./lib/files.js";
 import { s3Storage } from "./lib/s3.js";
 import { diskStorage } from "./lib/storage.js";
@@ -33,6 +35,10 @@ const stopJobs = [
   every(60_000, () => remindOverdueCases(sql, new Date()), (e) => app.log.error(e, "case reminders failed")),
   every(2_000, () => fetchLinks({ sql, storage, web }, new Date()), (e) => app.log.error(e, "link previews failed")),
 ];
+if (config.PHOTO_SCAN === "openai") {
+  const scanner = openaiScanner(config.OPENAI_API_KEY!);
+  stopJobs.push(every(3_000, () => scanPhotos({ sql, storage, scanner }, new Date()), (e) => app.log.error(e, "photo scan failed")));
+}
 if (config.PUSH_PROVIDER === "expo") {
   const push = expoPush(config.EXPO_ACCESS_TOKEN);
   stopJobs.push(

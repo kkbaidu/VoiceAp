@@ -14,6 +14,7 @@ export const REPORT_REASONS = [
   { id: "self_harm", label: "Suicide or self-harm", hint: "Someone may be at risk", severity: 5 },
   { id: "child_safety", label: "Child sexual content", hint: "Sexual content involving anyone under 18", severity: 5 },
   { id: "sexual", label: "Sexual content", hint: "Nudity or sexual content", severity: 4 },
+  { id: "graphic", label: "Violent or graphic", hint: "Blood, injuries, death or cruelty", severity: 3 },
   { id: "privacy", label: "Private information", hint: "Phone numbers, addresses, private chats or photos shared without consent", severity: 4 },
   { id: "impersonation", label: "Pretending to be someone", hint: "A fake account of a person, office or organisation", severity: 2 },
   { id: "academic_fraud", label: "Exam leak or cheating", hint: "Leaked papers, cheating services or fake results", severity: 2 },
@@ -24,12 +25,12 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number]["id"];
 
 /**
- * What the automatic check of new voices looks for. Severity only sets the place in the queue; nothing is hidden.
+ * What the automatic checks of words and photos look for. Severity only sets the place in the queue; nothing is hidden.
  * A threat ranks below a reported one, because words alone are often a joke.
  */
 export const SCREEN_REASONS = [
   { id: "threat", severity: 4 }, { id: "hate", severity: 4 }, { id: "harassment", severity: 3 }, { id: "sexual", severity: 3 },
-  { id: "child_safety", severity: 5 }, { id: "self_harm", severity: 5 }, { id: "academic_fraud", severity: 2 }, { id: "spam", severity: 1 }, { id: "other", severity: 1 },
+  { id: "graphic", severity: 3 }, { id: "child_safety", severity: 5 }, { id: "self_harm", severity: 5 }, { id: "academic_fraud", severity: 2 }, { id: "spam", severity: 1 }, { id: "other", severity: 1 },
 ] as const satisfies readonly { id: ReportReason; severity: number }[];
 export type ScreenReason = (typeof SCREEN_REASONS)[number]["id"];
 
@@ -114,7 +115,7 @@ export interface CaseSummary {
   resolvedAt: string | null;
   target: CaseTarget;
   reasons: { reason: string; count: number }[] | null;
-  /** Found by the automatic check, with the words that matched (gone once the voice is erased). */
+  /** Found by the automatic check, with the words that matched or what a photo may show (gone once the voice is erased). */
   flags: { reason: string; matched: string | null }[];
 }
 
@@ -131,6 +132,8 @@ export interface CaseDetail extends CaseSummary {
 }
 
 export const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+
+export const CHECK_NOTE = "Automatic checks compare words and scan photos. They can't tell a joke, a quote, news or art from the real thing, so look for yourself first.";
 
 /** "2 reports: Hate, Spam or scam · Found automatically: Threat of violence" */
 export function caseSources(c: Pick<CaseSummary, "reportCount" | "reasons" | "flags">): string {

@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "mail:test": "tsx --env-file=.env src/mail-test.ts",
+    "scan:test": "tsx --env-file=.env src/scan-test.ts",
     "storage:test": "tsx --env-file=.env src/storage-test.ts",
     "mod:role": "tsx --env-file=.env src/db/set-role.ts"
   },

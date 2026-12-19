@@ -29,12 +29,17 @@ export async function screenVoice(tx: Queryable, v: { id: string; authorId: stri
   }
   if (!found.size) return { support: false };
 
-  const caseId = await openCase(tx, { communityId: v.communityId, targetType: "post", targetId: v.id, targetUserId: v.authorId,
-    severity: Math.max(...[...found.keys()].map((r) => SEVERITY[r])), now: v.now });
-  for (const [reason, matched] of found) {
-    await tx`INSERT INTO screening_flags (case_id, reason, matched, created_at) VALUES (${caseId}, ${reason}, ${matched}, ${v.now}) ON CONFLICT DO NOTHING`;
-  }
+  await addFlags(tx, { communityId: v.communityId, targetType: "post", targetId: v.id, targetUserId: v.authorId, now: v.now }, found);
   return { support: found.has("self_harm") };
+}
+
+/** Open (or join) the case about a voice or person with what an automatic check found, and say what it was. */
+export async function addFlags(tx: Queryable, c: { communityId: string; targetType: "post" | "user"; targetId: string; targetUserId: string; now: Date }, found: Map<ScreenReason, string>) {
+  const caseId = await openCase(tx, { ...c, severity: Math.max(...[...found.keys()].map((r) => SEVERITY[r])) });
+  for (const [reason, matched] of found) {
+    await tx`INSERT INTO screening_flags (case_id, reason, matched, created_at) VALUES (${caseId}, ${reason}, ${matched}, ${c.now})
+             ON CONFLICT (case_id, reason) DO UPDATE SET matched = concat_ws(E'\\n', screening_flags.matched, EXCLUDED.matched)`;
+  }
 }
 
 /** Voices (`p`) waiting for a moderator after a check aren't promoted: not in For You, and they don't make trends. */
