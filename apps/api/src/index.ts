@@ -1,5 +1,5 @@
 import { buildApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, s3Options } from "./config.js";
 import { createSql } from "./db/client.js";
 import { smtpMailer } from "./lib/mailer.js";
 import { resendMailer } from "./lib/resend.js";
@@ -13,11 +13,13 @@ import { fetchLinks, sweepLinks } from "./lib/links.js";
 import { webFetcher } from "./lib/web.js";
 import { expoPush } from "./lib/push.js";
 import { checkPushReceipts, every, sendPushes } from "./lib/push-worker.js";
+import { deleteFiles } from "./lib/files.js";
+import { s3Storage } from "./lib/s3.js";
 import { diskStorage } from "./lib/storage.js";
 
 const config = loadConfig();
 const sql = createSql(config.DATABASE_URL);
-const storage = diskStorage(config.MEDIA_DIR);
+const storage = config.STORAGE_PROVIDER === "s3" ? s3Storage(s3Options(config)!) : diskStorage(config.MEDIA_DIR);
 const web = webFetcher();
 const mailer = config.MAIL_PROVIDER === "resend" ? resendMailer(config.RESEND_API_KEY!, config.MAIL_FROM) : smtpMailer(config.SMTP_URL, config.MAIL_FROM);
 const app = buildApp({ config, sql, storage, web, mailer });
@@ -27,6 +29,7 @@ const sweepTimer = setInterval(sweep, 3_600_000);
 void sweep();
 
 const stopJobs = [
+  every(5 * 60_000, () => deleteFiles({ sql, storage }, new Date()), (e) => app.log.error(e, "deleting photo files failed")),
   every(60_000, () => remindOverdueCases(sql, new Date()), (e) => app.log.error(e, "case reminders failed")),
   every(2_000, () => fetchLinks({ sql, storage, web }, new Date()), (e) => app.log.error(e, "link previews failed")),
 ];

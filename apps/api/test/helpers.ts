@@ -20,6 +20,12 @@ export const config: Config = {
   RESEND_API_KEY: undefined,
   SMTP_URL: "smtp://unused",
   MEDIA_DIR: "unused",
+  STORAGE_PROVIDER: "disk",
+  S3_ENDPOINT: undefined,
+  S3_REGION: "auto",
+  S3_BUCKET: undefined,
+  S3_ACCESS_KEY_ID: undefined,
+  S3_SECRET_ACCESS_KEY: undefined,
   PUSH_PROVIDER: "off",
   EXPO_ACCESS_TOKEN: undefined,
   PUBLIC_URL: "https://voiceap.example",
@@ -46,7 +52,7 @@ export function setupTestEnv(): TestEnv {
     await migrate(env.sql, () => {});
   });
   beforeEach(async () => {
-    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts, links, password_resets, password_attempts, data_exports, carried_sanctions RESTART IDENTITY CASCADE`;
+    await env.sql`TRUNCATE users, communities, verification_requests, notifications, push_receipts, links, password_resets, password_attempts, data_exports, carried_sanctions, files_to_delete RESTART IDENTITY CASCADE`;
     await seed(env.sql);
     env.mailer = memoryMailer();
     env.storage = memoryStorage();

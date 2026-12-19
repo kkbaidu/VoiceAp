@@ -4,7 +4,8 @@ import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { parse } from "../lib/validate.js";
 import { updateProfileSchema } from "@voiceap/shared";
-import { claimMedia, mediaUrl, removeFiles } from "../lib/media.js";
+import { claimMedia, mediaUrl } from "../lib/media.js";
+import { deleteFiles } from "../lib/files.js";
 import { notify, unnotify } from "../lib/notify.js";
 import { isBlockedEitherWay, requireUnderFollowLimit } from "../lib/safety.js";
 
@@ -48,10 +49,10 @@ export function userRoutes(app: FastifyInstance, ctx: Ctx) {
         if (old![purpose]) gone.push(old![purpose]!);
       }
       if (Object.keys(set).length) await tx`UPDATE profiles SET ${tx(set)} WHERE user_id = ${userId}`;
-      return gone.length ? tx<{ key: string; purpose: "avatar" | "banner" }[]>`DELETE FROM media WHERE id IN ${tx(gone)} RETURNING key, purpose` : [];
+      return gone.length ? tx<{ key: string }[]>`DELETE FROM media WHERE id IN ${tx(gone)} RETURNING key` : [];
     });
     // The old photo is gone for good once the new one is saved.
-    await removeFiles(ctx.storage, [...replaced]).catch((e) => req.log.error(e, "couldn't delete a replaced photo"));
+    await deleteFiles(ctx, ctx.now(), replaced.map((r) => r.key)).catch((e) => req.log.error(e, "couldn't delete a replaced photo"));
     const [me] = await sql`
       SELECT u.id, u.login_email AS email, p.allow_sharing AS "allowSharing", ${profileColumns}
       FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = ${userId}`;

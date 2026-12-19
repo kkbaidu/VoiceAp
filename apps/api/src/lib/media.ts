@@ -3,10 +3,9 @@ import sharp from "sharp";
 import { APPEAL_WINDOW_DAYS, type MediaPurpose } from "@voiceap/shared";
 import type { Queryable, Sql } from "../db/client.js";
 import { ApiError } from "./errors.js";
+import { deleteFiles } from "./files.js";
 import type { Storage } from "./storage.js";
 
-/** Small photos for feeds (students pay for data); the bigger one loads when opened. */
-export const VARIANTS: Record<MediaPurpose, readonly string[]> = { post: ["feed", "full"], avatar: ["avatar"], banner: ["banner"] };
 const MAX_PIXELS = 50_000_000;
 const UNUSED_HOURS = 24;
 
@@ -52,7 +51,6 @@ export async function processLinkImage(input: Buffer): Promise<Buffer | null> {
 
 /** 192 random bits: knowing one photo's link tells you nothing about another's. */
 export const newMediaKey = () => randomBytes(24).toString("base64url");
-export const filePath = (key: string, variant: string) => `${key}/${variant}.webp`;
 /** Relative, so the same data works on localhost, a phone on the same Wi-Fi, and later a CDN. */
 export const mediaUrl = (key: string, variant: string) => `/v1/media/${key}/${variant}`;
 
@@ -78,16 +76,12 @@ export async function claimMedia(tx: Queryable, a: { id: string; userId: string;
   return m;
 }
 
-export async function removeFiles(storage: Storage, rows: { key: string; purpose: MediaPurpose }[]) {
-  for (const r of rows) for (const v of VARIANTS[r.purpose]) await storage.remove(filePath(r.key, v));
-}
-
 /** Delete uploads nobody used within a day (someone closed Compose, for example). Returns how many. */
 export async function sweepUnusedMedia(sql: Sql, storage: Storage, now: Date): Promise<number> {
-  const rows = await sql<{ key: string; purpose: MediaPurpose }[]>`
+  const rows = await sql`
     DELETE FROM media WHERE attached_at IS NULL AND created_at < ${new Date(now.getTime() - UNUSED_HOURS * 3_600_000)}
-    RETURNING key, purpose`;
-  await removeFiles(storage, rows);
+    RETURNING id`;
+  await deleteFiles({ sql, storage }, now);
   return rows.length;
 }
 
@@ -96,7 +90,7 @@ export async function sweepUnusedMedia(sql: Sql, storage: Storage, now: Date): P
  * is waiting, and the photo isn't in use again after an appeal.
  */
 export async function sweepRemovedPhotos(sql: Sql, storage: Storage, now: Date): Promise<number> {
-  const rows = await sql<{ key: string; purpose: MediaPurpose }[]>`
+  const rows = await sql`
     DELETE FROM media me
     WHERE EXISTS (SELECT 1 FROM moderation_action_media am WHERE am.media_id = me.id)
       AND NOT EXISTS (SELECT 1 FROM profiles pr WHERE me.id IN (pr.avatar_media_id, pr.banner_media_id))
@@ -104,8 +98,8 @@ export async function sweepRemovedPhotos(sql: Sql, storage: Storage, now: Date):
                       LEFT JOIN appeals ap ON ap.action_id = a.id
                       WHERE am.media_id = me.id
                         AND (ap.status = 'open' OR a.created_at > ${new Date(now.getTime() - APPEAL_WINDOW_DAYS * 86_400_000)}))
-    RETURNING key, purpose`;
-  await removeFiles(storage, rows);
+    RETURNING id`;
+  await deleteFiles({ sql, storage }, now);
   return rows.length;
 }
 

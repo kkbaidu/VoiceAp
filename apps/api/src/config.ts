@@ -1,4 +1,8 @@
 import { z } from "zod";
+import type { S3Options } from "./lib/s3.js";
+
+/** Blank in .env means not set. */
+const optional = z.string().optional().transform((v) => v?.trim() || undefined);
 
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
@@ -9,6 +13,15 @@ const schema = z.object({
   MAIL_PROVIDER: z.enum(["smtp", "resend"]).default("smtp"),
   RESEND_API_KEY: z.string().optional().transform((v) => v?.trim() || undefined),
   SMTP_URL: z.string().default("smtp://localhost:1125"),
+  /** "disk" keeps photos in MEDIA_DIR, which many hosts wipe on every update. "s3" is for R2, S3 and the like. */
+  STORAGE_PROVIDER: z.enum(["disk", "s3"]).default("disk"),
+  /** The service's address without the bucket, e.g. https://<account id>.r2.cloudflarestorage.com */
+  S3_ENDPOINT: optional.refine((u) => !u || /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(u), "must start with https://").transform((u) => u?.replace(/\/+$/, "")),
+  /** "auto" for R2; the bucket's region for Amazon S3. */
+  S3_REGION: optional.transform((v) => v ?? "auto"),
+  S3_BUCKET: optional.refine((b) => !b || /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(b), "isn't a bucket name"),
+  S3_ACCESS_KEY_ID: optional,
+  S3_SECRET_ACCESS_KEY: optional,
   /** Folder for uploaded photos (development). */
   MEDIA_DIR: z.string().min(1).default("./var/media"),
   /** "expo" sends push notifications through Expo's service. "off" keeps everything on this server. */
@@ -25,9 +38,16 @@ const schema = z.object({
   TRUSTED_PROXIES: z.string().optional().transform((v) => v?.trim() || undefined),
   /** With Resend, the domain must be verified there. */
   MAIL_FROM: z.string().default("VoiceAp <verify@voiceap.app>"),
-}).refine((c) => c.MAIL_PROVIDER !== "resend" || c.RESEND_API_KEY, { path: ["RESEND_API_KEY"], message: "needed when MAIL_PROVIDER is resend" });
+}).refine((c) => c.MAIL_PROVIDER !== "resend" || c.RESEND_API_KEY, { path: ["RESEND_API_KEY"], message: "needed when MAIL_PROVIDER is resend" })
+  .refine((c) => c.STORAGE_PROVIDER !== "s3" || s3Options(c), { path: ["STORAGE_PROVIDER"], message: "s3 needs S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY" });
 
 export type Config = z.infer<typeof schema>;
+
+/** How to reach the photo bucket, or null until all of it is filled in. */
+export function s3Options(c: { S3_ENDPOINT?: string; S3_REGION: string; S3_BUCKET?: string; S3_ACCESS_KEY_ID?: string; S3_SECRET_ACCESS_KEY?: string }): S3Options | null {
+  if (!c.S3_ENDPOINT || !c.S3_BUCKET || !c.S3_ACCESS_KEY_ID || !c.S3_SECRET_ACCESS_KEY) return null;
+  return { endpoint: c.S3_ENDPOINT, region: c.S3_REGION, bucket: c.S3_BUCKET, accessKeyId: c.S3_ACCESS_KEY_ID, secretAccessKey: c.S3_SECRET_ACCESS_KEY };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = schema.safeParse(env);

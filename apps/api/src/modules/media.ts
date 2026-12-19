@@ -4,7 +4,8 @@ import { MEDIA_MAX_BYTES, mediaPurposeSchema, type MediaPurpose } from "@voiceap
 import type { Ctx } from "../app.js";
 import { ApiError, notFound } from "../lib/errors.js";
 import { newId } from "../lib/ids.js";
-import { VARIANTS, filePath, newMediaKey, processImage, removeFiles, verifyMediaToken } from "../lib/media.js";
+import { VARIANTS, filePath, saveFiles } from "../lib/files.js";
+import { newMediaKey, processImage, verifyMediaToken } from "../lib/media.js";
 import { requireUnderUploadLimit } from "../lib/safety.js";
 import { parse } from "../lib/validate.js";
 
@@ -34,15 +35,9 @@ export function mediaRoutes(app: FastifyInstance, ctx: Ctx) {
       const { width, height, files } = await processImage(req.body, purpose);
       const id = newId();
       const key = newMediaKey();
-      try {
-        for (const [variant, data] of Object.entries(files)) await storage.put(filePath(key, variant), data);
-        await sql`
-          INSERT INTO media (id, uploader_id, purpose, key, width, height, created_at)
-          VALUES (${id}, ${userId}, ${purpose}, ${key}, ${width}, ${height}, ${ctx.now()})`;
-      } catch (e) {
-        await removeFiles(storage, [{ key, purpose }]).catch(() => {});
-        throw e;
-      }
+      await saveFiles(ctx, { key, purpose, files }, ctx.now(), (tx) => tx`
+        INSERT INTO media (id, uploader_id, purpose, key, width, height, created_at)
+        VALUES (${id}, ${userId}, ${purpose}, ${key}, ${width}, ${height}, ${ctx.now()})`);
       return reply.status(201).send({ data: { id, width, height } });
     });
   });

@@ -2,7 +2,7 @@ import { Readable } from "node:stream";
 import { ZipFile } from "yazl";
 import type { Sql } from "../db/client.js";
 import { esc } from "./html.js";
-import { filePath } from "./media.js";
+import { filePath } from "./files.js";
 import type { Storage } from "./storage.js";
 
 type Json = Record<string, unknown>;

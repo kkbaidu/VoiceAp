@@ -2,7 +2,8 @@ import { Parser } from "htmlparser2";
 import { extractLinks } from "@voiceap/shared";
 import type { Queryable, Sql } from "../db/client.js";
 import { newId } from "./ids.js";
-import { filePath, newMediaKey, processLinkImage } from "./media.js";
+import { newMediaKey, processLinkImage } from "./media.js";
+import { deleteFiles, saveFiles } from "./files.js";
 import type { Storage } from "./storage.js";
 import { cleanUrl, type WebFetcher } from "./web.js";
 
@@ -81,30 +82,25 @@ export function readPreview(page: { url: string; type: string; body: Buffer }): 
 
 /** Fetch one link and save what it says. Temporary problems are tried again a few minutes later. */
 async function fetchLink(d: LinkDeps, l: { id: string; url: string; attempts: number }, now: Date): Promise<void> {
-  const { sql, storage, web } = d;
-  let newKey: string | null = null;
+  const { sql, web } = d;
   try {
     const page = await web.get(l.url, { accept: "html" });
     const preview = page && readPreview(page);
-    if (preview?.image) {
-      // A missing or broken picture is no reason to lose the title.
-      const picture = await web.get(preview.image, { accept: "image" }).catch(() => null);
-      const data = picture && (await processLinkImage(picture.body));
-      if (data) {
-        newKey = newMediaKey();
-        await storage.put(filePath(newKey, "link"), data);
-      }
-    }
-    const [old] = await sql<{ old_key: string | null }[]>`
-      UPDATE links l SET fetch_after = NULL, attempts = 0, fetched_at = ${now}, title = ${preview?.title ?? null},
-        description = ${preview?.description ?? null}, image_key = ${newKey},
-        host = ${page ? new URL(page.url).hostname.replace(/^www\./, "") : sql`l.host`}
-      FROM (SELECT id, image_key AS old_key FROM links WHERE id = ${l.id} FOR UPDATE) before
-      WHERE l.id = before.id RETURNING before.old_key`;
-    const unused = old ? old.old_key : newKey; // the link itself may have been swept meanwhile
-    if (unused) await storage.remove(filePath(unused, "link"));
+    const save = (tx: Queryable, key: string | null) => tx`
+      UPDATE links SET fetch_after = NULL, attempts = 0, fetched_at = ${now}, title = ${preview?.title ?? null},
+        description = ${preview?.description ?? null}, image_key = ${key}${page ? tx`, host = ${new URL(page.url).hostname.replace(/^www\./, "")}` : tx``}
+      WHERE id = ${l.id} RETURNING id`;
+    // A missing or broken picture is no reason to lose the title.
+    const picture = preview?.image ? await web.get(preview.image, { accept: "image" }).catch(() => null) : null;
+    const data = picture && (await processLinkImage(picture.body));
+    if (data) {
+      const key = newMediaKey();
+      await saveFiles(d, { key, purpose: "link", files: { link: data } }, now, async (tx) => {
+        if (!(await save(tx, key)).length) throw new Error("the link was swept meanwhile"); // so its picture goes too
+      });
+    } else await save(sql, null);
+    // The picture this one replaced, if any, goes in the next clean-up.
   } catch (e) {
-    if (newKey) await storage.remove(filePath(newKey, "link")).catch(() => {});
     if (l.attempts >= MAX_ATTEMPTS) await sql`UPDATE links SET fetch_after = NULL, fetched_at = ${now} WHERE id = ${l.id}`;
     else if ((e as { code?: string }).code === "ENOTFOUND") await sql`UPDATE links SET fetch_after = NULL, fetched_at = ${now} WHERE id = ${l.id}`;
   }
@@ -128,10 +124,10 @@ export async function fetchLinks(d: LinkDeps, now: Date, only?: string): Promise
 
 /** Delete previews no voice uses any more (typed in Compose but never posted, or the voice was deleted). */
 export async function sweepLinks(sql: Sql, storage: Storage, now: Date): Promise<number> {
-  const rows = await sql<{ image_key: string | null }[]>`
+  const rows = await sql`
     DELETE FROM links l WHERE l.created_at < ${new Date(now.getTime() - UNUSED_MS)}
       AND NOT EXISTS (SELECT 1 FROM posts p WHERE p.link_id = l.id AND p.deleted_at IS NULL)
-    RETURNING image_key`;
-  for (const r of rows) if (r.image_key) await storage.remove(filePath(r.image_key, "link"));
+    RETURNING l.id`;
+  await deleteFiles({ sql, storage }, now);
   return rows.length;
 }
